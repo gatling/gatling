@@ -19,7 +19,17 @@ object BuildSettings {
   )
 
   lazy val gatlingModuleSettings: Seq[Def.Setting[?]] =
-    basicSettings ++ scaladocSettings ++ utf8Encoding ++ javafmtSettings
+    basicSettings ++ scaladocSettings ++ utf8Encoding ++ javafmtSettings ++ testJvmSettings
+
+  // On Java 24+, Netty disables sun.misc.Unsafe unless the JVM allows its memory access methods (JEP 471), and logs
+  // "sun.misc.Unsafe unavailable" in every test. Its native transports call System.loadLibrary, which warns unless native
+  // access is enabled (JEP 472). The first option doesn't exist before Java 23.
+  lazy val testJvmSettings: Seq[Def.Setting[?]] =
+    if (sys.props("java.specification.version").toInt >= 23) {
+      Seq(Test / javaOptions ++= Seq("--sun-misc-unsafe-memory-access=allow", "--enable-native-access=ALL-UNNAMED"))
+    } else {
+      Nil
+    }
 
   lazy val skipPublishing: Def.Setting[?] =
     publish / skip := true
