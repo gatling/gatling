@@ -23,6 +23,7 @@ import io.gatling.commons.stats.{ KO, OK, Status }
 import io.gatling.commons.stats.assertion.Assertion
 import io.gatling.core.stats.ErrorStats
 import io.gatling.shared.model.assertion.AssertionStatsRepository
+import io.gatling.shared.model.slo.{ SloPath, SloStats, SloStatus }
 
 private[gatling] final class LogFileData(
     val runInfo: RunInfo,
@@ -67,6 +68,60 @@ private[gatling] final class LogFileData(
     groupCumulatedResponseTimeGeneralStats(Group(group), status).map(toAssertionStats)
 
   //// END AssertionStatsRepository
+
+  //// BEGIN SLO stats
+  private def toSloStats(generalStats: GeneralStats): SloStats.Stats =
+    SloStats.Stats(
+      min = generalStats.min,
+      max = generalStats.max,
+      count = generalStats.count,
+      mean = generalStats.mean,
+      stdDev = generalStats.stdDev,
+      percentile = generalStats.percentile,
+      meanPerSecond = generalStats.meanRequestsPerSec
+    )
+
+  private def toStatus(status: SloStatus): Option[Status] =
+    status match {
+      case SloStatus.All => None
+      case SloStatus.Ok  => Some(OK)
+      case SloStatus.Ko  => Some(KO)
+    }
+
+  private def requestStats(groups: List[String], name: String, status: Option[Status]): SloStats.PathStats =
+    SloStats.PathStats(
+      SloPath.Request(groups, name),
+      requestGeneralStats(Some(name), Option.when(groups.nonEmpty)(Group(groups)), status).map(toSloStats)
+    )
+
+  private def groupStats(groups: List[String], status: Option[Status]): SloStats.PathStats =
+    SloStats.PathStats(SloPath.Group(groups), groupCumulatedResponseTimeGeneralStats(Group(groups), status).map(toSloStats))
+
+  // All the stats are in memory: each query reads them directly.
+  /** Answers the stats queries of the SLO evaluator. */
+  def fetch(queries: Set[SloStats.Query]): Map[SloStats.Query, List[SloStats.PathStats]] =
+    queries.map { query =>
+      val status = toStatus(query.status)
+      val answer = query.subject match {
+        case SloStats.Subject.AllRequests =>
+          List(SloStats.PathStats(SloPath.AllRequests, requestGeneralStats(None, None, status).map(toSloStats)))
+        case SloStats.Subject.EachRequest =>
+          allRequestPaths().map(path => requestStats(path.group, path.request, status))
+        case SloStats.Subject.Request(groups, name) =>
+          Option.when(statsPaths.contains(RequestStatsPath(name, Option.when(groups.nonEmpty)(Group(groups)))))(requestStats(groups, name, status)).toList
+        case SloStats.Subject.Group(groups) =>
+          Option.when(statsPaths.contains(GroupStatsPath(Group(groups))))(groupStats(groups, status)).toList
+        case SloStats.Subject.EachGroup =>
+          statsPaths.collect { case GroupStatsPath(group) => groupStats(group.hierarchy, status) }
+        case SloStats.Subject.RequestOrGroup(parts) =>
+          findPathByParts(parts).toList.map {
+            case AssertionStatsRepository.StatsPath.Request(groups, name) => requestStats(groups, name, status)
+            case AssertionStatsRepository.StatsPath.Group(groups)         => groupStats(groups, status)
+          }
+      }
+      query -> answer
+    }.toMap
+  //// END SLO stats
 
   def assertions: List[Assertion] = runInfo.assertions
 

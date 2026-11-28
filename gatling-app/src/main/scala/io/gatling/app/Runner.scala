@@ -67,7 +67,7 @@ private[gatling] class Runner(system: ActorSystem, eventLoopGroup: EventLoopGrou
         //
         //
         // [e]
-        new RunResult(runMessage.runId, simulationParams.assertions.nonEmpty)
+        new RunResult(runMessage.runId, simulationParams.assertions.nonEmpty || simulationParams.slos.nonEmpty)
     }
   }
 

@@ -23,11 +23,14 @@ import java.nio.file.Files
 
 import scala.util.Using
 
-import io.gatling.charts.stats.{ LogFileData, LogFileReader }
+import io.gatling.charts.stats.{ GroupStatsPath, LogFileData, LogFileReader }
+import io.gatling.commons.stats.assertion._
 import io.gatling.commons.util.GatlingVersion
 import io.gatling.core.config.ConfigKeys._
 import io.gatling.core.config.GatlingConfiguration
 import io.gatling.core.stats.writer.LogFileDataWriter
+import io.gatling.shared.model.assertion.{ AssertionResult, AssertionValidator }
+import io.gatling.shared.model.slo.{ AssertionToSlo, SloEvaluator, SloResult }
 
 import org.scalatest.flatspec.AnyFlatSpecLike
 import org.scalatest.matchers.should.Matchers
@@ -139,5 +142,37 @@ class LogFileReaderSpec extends AnyFlatSpecLike with Matchers {
       charting.indicators.HigherBound -> 5000
     )
     fileData.numberOfRequestInResponseTimeRanges(None, None).highCount shouldBe 0
+  }
+
+  it should "give the SLOs of assertions the same results as the assertions" in {
+    val fileData = logFileData()
+    val requestPaths = fileData.allRequestPaths().map(path => AssertionPath.Details(path.group ::: path.request :: Nil))
+    val groupPaths = fileData.statsPaths.collect { case GroupStatsPath(group) => AssertionPath.Details(group.hierarchy) }
+    val paths = AssertionPath.Global :: AssertionPath.ForAll :: AssertionPath.Details(List("unknown")) :: requestPaths ::: groupPaths
+    val targets = List(
+      Target.Count(CountMetric.FailedRequests),
+      Target.Percent(CountMetric.SuccessfulRequests),
+      Target.Time(TimeMetric.ResponseTime, Stat.Percentile(95)),
+      Target.MeanRequestsPerSecond
+    )
+    val assertions = for {
+      path <- paths
+      target <- targets
+    } yield Assertion(path, target, Condition.Lt(1000))
+
+    val legacy = assertions.map(assertion =>
+      new AssertionValidator(fileData).validateAssertions(List(assertion)).map {
+        case AssertionResult.Resolved(_, success, actualValue) => Right(actualValue -> success)
+        case AssertionResult.ResolutionError(_, _)             => Left("unresolved")
+      }
+    )
+    val mappedSlos = assertions.map(AssertionToSlo.toSlo)
+    val slos = SloEvaluator.evaluate(mappedSlos, fileData.fetch(SloEvaluator.queries(mappedSlos))).map {
+      case SloResult.Evaluated(_, results) => results.map(result => Right(result.actualValue -> result.isMet))
+      case SloResult.Unresolved(_, _)      => List(Left("unresolved"))
+      case SloResult.NotEvaluated(slo)     => fail(s"$slo is not evaluated")
+    }
+
+    slos shouldBe legacy
   }
 }

@@ -58,7 +58,7 @@ private[gatling] final class ReportsGenerator(
       List(
         new GlobalReportGenerator(
           reportsGenerationInputs.logFileData,
-          reportsGenerationInputs.assertionResults,
+          reportsGenerationInputs.sloResults,
           rootContainer,
           chartsFiles,
           ComponentLibrary.Instance,

@@ -53,6 +53,7 @@ object DataWritersStatsEngine {
             runMessage,
             scenarios,
             simulationParams.assertions,
+            simulationParams.slos,
             resultsDirectory.getOrElse(throw new IllegalArgumentException("Can't use the file DataWriter without setting the results directory"))
           )
       }

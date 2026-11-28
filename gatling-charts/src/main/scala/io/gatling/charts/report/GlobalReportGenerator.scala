@@ -25,7 +25,7 @@ import io.gatling.charts.stats._
 import io.gatling.charts.template.GlobalPageTemplate
 import io.gatling.commons.stats.OK
 import io.gatling.core.config.ReportsConfiguration
-import io.gatling.shared.model.assertion.AssertionResult
+import io.gatling.shared.model.slo.SloResult
 
 private[charts] object GlobalReportGenerator {
   val UserStartRateContainerId: String = "UserStartRateContainerId"
@@ -40,7 +40,7 @@ private[charts] object GlobalReportGenerator {
 
 private[charts] final class GlobalReportGenerator(
     logFileData: LogFileData,
-    assertionResults: List[AssertionResult],
+    sloResults: List[SloResult],
     rootContainer: GroupContainer,
     chartsFiles: ChartsFiles,
     componentLibrary: ComponentLibrary,
@@ -115,7 +115,7 @@ private[charts] final class GlobalReportGenerator(
         componentLibrary.getRequestCountPolarComponent(rootContainer),
         new SimulationCardComponent(logFileData.runInfo, zoneId)
       ),
-      new AssertionsTableComponent(assertionResults),
+      new SloTableComponent(sloResults),
       new GlobalStatsTableComponent(StatsContainerId, rootContainer, configuration.indicators),
       new ErrorsTableComponent(logFileData.errors(None, None)),
       userStartRateComponent(logFileData),

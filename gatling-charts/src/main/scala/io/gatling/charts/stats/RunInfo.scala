@@ -17,6 +17,7 @@
 package io.gatling.charts.stats
 
 import io.gatling.commons.stats.assertion.Assertion
+import io.gatling.shared.model.slo.Slo
 
 private[charts] final class RunInfo(
     val injectStart: Long,
@@ -25,5 +26,6 @@ private[charts] final class RunInfo(
     val runDescription: String,
     val runStart: Long,
     val scenarios: Array[String],
-    val assertions: List[Assertion]
+    val assertions: List[Assertion],
+    val slos: List[Slo]
 )

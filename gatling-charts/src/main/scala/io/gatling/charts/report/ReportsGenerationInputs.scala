@@ -17,10 +17,10 @@
 package io.gatling.charts.report
 
 import io.gatling.charts.stats.LogFileData
-import io.gatling.shared.model.assertion.AssertionResult
+import io.gatling.shared.model.slo.SloResult
 
 private[gatling] final class ReportsGenerationInputs(
     val reportFolderName: String,
     val logFileData: LogFileData,
-    val assertionResults: List[AssertionResult]
+    val sloResults: List[SloResult]
 )

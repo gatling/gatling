@@ -31,6 +31,7 @@ import io.gatling.commons.util.StringHelper._
 import io.gatling.core.config.GatlingConfiguration
 import io.gatling.core.stats.message.MessageEvent
 import io.gatling.core.stats.writer._
+import io.gatling.shared.model.slo.Slo
 
 import com.typesafe.scalalogging.StrictLogging
 import io.github.metarank.cfor._
@@ -117,7 +118,7 @@ private final class FirstPassParser(logFile: File, zoneId: ZoneId) extends LogFi
   private def updateInjectEnd(eventEnd: Long): Unit =
     injectEnd = math.max(injectEnd, eventEnd)
 
-  private def parseRunRecord(): (RunMessage, Array[String], List[Assertion]) = {
+  private def parseRunRecord(): (RunMessage, Array[String], List[Assertion], List[Slo]) = {
     val gatlingVersion = readString()
     assert(
       gatlingVersion == GatlingVersion.ThisVersion.fullVersion,
@@ -143,7 +144,15 @@ private final class FirstPassParser(logFile: File, zoneId: ZoneId) extends LogFi
       Unpickle.apply[Assertion].fromBytes(ByteBuffer.wrap(bytes))
     }
 
-    (localRunMessage, localScenarios, localAssertions)
+    val localSlos = List.fill(readInt()) {
+      import io.gatling.shared.model.slo.SloPicklers._
+
+      import boopickle.Default._
+      val bytes = readByteArray()
+      Unpickle.apply[Slo].fromBytes(ByteBuffer.wrap(bytes))
+    }
+
+    (localRunMessage, localScenarios, localAssertions, localSlos)
   }
 
   private def parseUserRecord(startTimeStamp: Long): Unit = {
@@ -199,7 +208,7 @@ private final class FirstPassParser(logFile: File, zoneId: ZoneId) extends LogFi
 
   override def parse(): RunInfo = {
     logger.info("First pass")
-    val (runMessage, scenarios, assertions) = readByte() match {
+    val (runMessage, scenarios, assertions, slos) = readByte() match {
       case RecordHeader.Run.value => parseRunRecord()
       case _                      => throw new UnsupportedOperationException(s"The log file $logFile is malformed and doesn't start with a proper record")
     }
@@ -230,7 +239,7 @@ private final class FirstPassParser(logFile: File, zoneId: ZoneId) extends LogFi
     assert(injectStart != Long.MaxValue, "Undefined run start")
     assert(injectEnd != Long.MinValue, "Undefined run end")
     assert(injectEnd > injectStart, "Run didn't last")
-    new RunInfo(injectStart, injectEnd, runMessage.simulationClassName, runMessage.runDescription, runMessage.start, scenarios, assertions)
+    new RunInfo(injectStart, injectEnd, runMessage.simulationClassName, runMessage.runDescription, runMessage.start, scenarios, assertions, slos)
   }
 }
 
@@ -266,6 +275,9 @@ private final class SecondPassParser(logFile: File, runInfo: RunInfo, step: Doub
     // assertions
     val assertionsSize = readInt()
     cfor(0 until assertionsSize)(_ => skip(readInt()))
+    // slos
+    val slosSize = readInt()
+    cfor(0 until slosSize)(_ => skip(readInt()))
   }
 
   private def parseUserRecord(): UserRecord =

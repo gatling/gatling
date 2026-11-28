@@ -20,10 +20,11 @@ import java.nio.file.Path
 
 import io.gatling.app.cli.StatusCode
 import io.gatling.charts.report.{ ReportsGenerationInputs, ReportsGenerator }
+import io.gatling.charts.slo.SloMessages
 import io.gatling.charts.stats.{ LogFileData, LogFileReader }
 import io.gatling.core.cli.GatlingArgs
 import io.gatling.core.config.GatlingConfiguration
-import io.gatling.shared.model.assertion.{ AssertionMessage, AssertionResult, AssertionValidator }
+import io.gatling.shared.model.slo.{ AssertionToSlo, SloEvaluator, SloResult }
 
 private final class RunResultProcessor(gatlingArgs: GatlingArgs, configuration: GatlingConfiguration) {
   def processRunResult(runResult: RunResult): StatusCode =
@@ -34,9 +35,11 @@ private final class RunResultProcessor(gatlingArgs: GatlingArgs, configuration: 
     // [e]
     initLogFileData(runResult) match {
       case Some(logFileData) =>
-        val assertionResults = new AssertionValidator(logFileData).validateAssertions(logFileData.assertions)
-        generateReports(runResult.runId, logFileData, assertionResults)
-        runStatus(assertionResults)
+        // Assertions are evaluated as the SLOs they map to, with the SLOs of the simulation.
+        val slos = logFileData.assertions.map(AssertionToSlo.toSlo) ++ logFileData.runInfo.slos
+        val sloResults = SloEvaluator.evaluate(slos, logFileData.fetch(SloEvaluator.queries(slos)))
+        generateReports(runResult.runId, logFileData, sloResults)
+        runStatus(sloResults)
 
       case _ =>
         StatusCode.Success
@@ -59,27 +62,17 @@ private final class RunResultProcessor(gatlingArgs: GatlingArgs, configuration: 
   private def reportsGenerationEnabled: Boolean =
     gatlingArgs.reportsOnly.isDefined || (configuration.data.fileDataWriterEnabled && !gatlingArgs.noReports)
 
-  private def generateReports(runId: String, logFileData: LogFileData, assertionResults: List[AssertionResult]): Unit =
+  private def generateReports(runId: String, logFileData: LogFileData, sloResults: List[SloResult]): Unit =
     if (reportsGenerationEnabled) {
       println("Generating reports...")
-      val reportsGenerationInputs = new ReportsGenerationInputs(runId, logFileData, assertionResults)
+      val reportsGenerationInputs = new ReportsGenerationInputs(runId, logFileData, sloResults)
       val indexFile = new ReportsGenerator(configuration.data.zoneId, configuration.core.charset, resultsDirectory, configuration.reports)
         .generateFor(reportsGenerationInputs)
       println(s"Reports generated, please open the following file: ${indexFile.toUri}")
     }
 
-  private def runStatus(assertionResults: List[AssertionResult]): StatusCode = {
-    val consolidatedAssertionResult = assertionResults.foldLeft(true) { (isValid, assertionResult) =>
-      val message = AssertionMessage.message(assertionResult.assertion)
-      assertionResult match {
-        case AssertionResult.Resolved(_, success, actualValue) =>
-          println(s"$message : $success (actual : $actualValue)")
-        case AssertionResult.ResolutionError(_, error) =>
-          println(s"$message : false ($error)")
-      }
-      isValid && assertionResult.success
-    }
-
-    if (consolidatedAssertionResult) StatusCode.Success else StatusCode.AssertionsFailed
+  private def runStatus(sloResults: List[SloResult]): StatusCode = {
+    sloResults.flatMap(SloMessages.consoleLines).foreach(println)
+    if (sloResults.exists(SloMessages.failsRun)) StatusCode.AssertionsFailed else StatusCode.Success
   }
 }

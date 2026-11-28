@@ -16,50 +16,51 @@
 
 package io.gatling.charts.component
 
+import io.gatling.charts.slo.SloMessages
 import io.gatling.charts.util.HtmlHelper._
-import io.gatling.shared.model.assertion.{ AssertionMessage, AssertionResult }
+import io.gatling.shared.model.slo.SloResult
 
-private[charts] final class AssertionsTableComponent(assertionResults: List[AssertionResult]) extends Component {
+private[charts] final class SloTableComponent(sloResults: List[SloResult]) extends Component {
   override def js: String = """
 	    $('#container_exceptions').sortable('#container_exceptions');
     """
 
-  private def line(assertionResult: AssertionResult, index: Int): String = {
-    val message = assertionResult match {
-      case AssertionResult.Resolved(assertion, _, _) =>
-        AssertionMessage.message(assertion)
-      case AssertionResult.ResolutionError(_, error) => error
+  private def line(sloResult: SloResult, index: Int): String = {
+    val outcome = SloMessages.outcome(sloResult)
+    val resultStyle = outcome match {
+      case SloMessages.Outcome.Met => "ok"
+      case _                       => "ko"
     }
-
-    val resultStyle = if (assertionResult.success) "ok" else "ko"
 
     s"""
        |<tr>
        |  <td class="error-col-1 $resultStyle total">
-       |    ${message.htmlEscape}
+       |    ${SloMessages.describe(sloResult.slo).htmlEscape}
        |    <span class="value" style="display:none">$index</span>
        |  </td>
-       |  <td class="error-col-2 value $resultStyle total">${if (assertionResult.success) "OK" else "KO"}</td>
+       |  <td class="error-col-1 $resultStyle total">${SloMessages.detail(sloResult).htmlEscape}</td>
+       |  <td class="error-col-2 value $resultStyle total">${outcome.label}</td>
        |</tr>""".stripMargin
   }
 
   override def html: String =
-    if (assertionResults.isEmpty) {
+    if (sloResults.isEmpty) {
       ""
     } else {
       s"""<div class="statistics extensible-geant collapsed">
     <div class="title">
-        Assertions
+        SLOs
     </div>
     <table id="container_assertions" class="statistics-in extensible-geant">
         <thead>
             <tr>
-                <th id="assert-col-1" class="header sortable"><span>Assertion</span></th>
+                <th id="assert-col-1" class="header sortable"><span>SLO</span></th>
+                <th id="assert-col-1" class="header sortable"><span>Result</span></th>
                 <th id="assert-col-2" class="header sortable"><span>Status</span></th>
             </tr>
         </thead>
 		<tbody>
-		    ${assertionResults.zipWithIndex.map { case (assertionResult, index) => line(assertionResult, index) }.mkString}
+		    ${sloResults.zipWithIndex.map { case (sloResult, index) => line(sloResult, index) }.mkString}
 		</tbody>
     </table>
 </div>
