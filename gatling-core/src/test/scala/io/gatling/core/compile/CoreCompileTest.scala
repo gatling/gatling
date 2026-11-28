@@ -430,6 +430,17 @@ class CoreCompileTest extends Simulation {
       forAll.allRequests.count.is(5L),
       details("group" / "request").allRequests.count.is(5L)
     )
+    .slos(
+      Slo.requests.errorRatio.lt(1),
+      Slo.forEachRequest.responseTime.percentile(95).lt(500),
+      Slo.request("group", "request").count.gte(10),
+      Slo.group("group").duration.percentile(95).lt(8000).warnOnBreach,
+      Slo.forEachGroup.activeTime.max.lte(2500),
+      Slo.requests.errorRatio.lt(5).per(10.seconds).compliance(95).stopRunOnBreach,
+      Slo.requests.responseTime.percentile(75).lt(2500).per(1.minute).compliance(90),
+      Slo.forEachRequest.responseTime.mean.between(1, 100),
+      Slo.requests.throughput.in(1, 2)
+    )
     .maxDuration(1)
     .maxDuration(1.second)
     .throttle(reachRps(100).in(1), reachRps(100).in(1.second), jumpToRps(100), holdFor(1), holdFor(1.second))

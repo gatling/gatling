@@ -33,6 +33,8 @@ object Predef extends CoreDsl {
   type Status = io.gatling.commons.stats.Status
   type Simulation = io.gatling.core.scenario.Simulation
   type Assertion = io.gatling.commons.stats.assertion.Assertion
+  type Slo = io.gatling.core.slo.Slo
+  val Slo: io.gatling.core.slo.Slo.type = io.gatling.core.slo.Slo
   type Node = _root_.jodd.lagarto.dom.Node
 
   /**

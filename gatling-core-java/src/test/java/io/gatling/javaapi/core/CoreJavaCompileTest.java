@@ -419,6 +419,28 @@ public class CoreJavaCompileTest extends Simulation {
             global().allRequests().percent().is(5.5),
             forAll().allRequests().count().is(5L),
             details("group", "request").allRequests().count().is(5L))
+        .slos(
+            Slo.requests().errorRatio().lt(1),
+            Slo.forEachRequest().responseTime().percentile(95).lt(500),
+            Slo.request("group", "request").count().gte(10),
+            Slo.group("group").duration().percentile(95).lt(8000).warnOnBreach(),
+            Slo.forEachGroup().activeTime().max().lte(2500),
+            Slo.requests()
+                .errorRatio()
+                .lt(5)
+                .per(Duration.ofSeconds(10))
+                .compliance(95)
+                .stopRunOnBreach(),
+            Slo.requests()
+                .responseTime()
+                .percentile(75)
+                .lt(2500)
+                .per(Duration.ofMinutes(1))
+                .compliance(90),
+            Slo.forEachRequest().responseTime().mean().between(1, 100),
+            Slo.requests().throughput().in(1, 2),
+            Slo.requests().throughput().within(1, 2),
+            Slo.requests().count().shouldBe(5))
         .maxDuration(1)
         .maxDuration(Duration.ofSeconds(1))
         .throttle(

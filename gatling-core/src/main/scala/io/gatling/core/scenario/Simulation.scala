@@ -26,7 +26,9 @@ import io.gatling.core.controller.throttle.{ ThrottleStep, Throttling, Throttlin
 import io.gatling.core.pause._
 import io.gatling.core.protocol.{ Protocol, ProtocolComponentsRegistries, Protocols }
 import io.gatling.core.session.Expression
+import io.gatling.core.slo.Slo
 import io.gatling.core.structure.PopulationBuilder
+import io.gatling.shared.model.{ slo => model }
 
 object Simulation {
   private[gatling] def params(
@@ -34,6 +36,7 @@ object Simulation {
       _populationBuilders: List[PopulationBuilder],
       _globalProtocols: Protocols,
       _assertions: Seq[Assertion],
+      _slos: Seq[Slo],
       _maxDuration: Option[FiniteDuration],
       _globalPauseType: PauseType,
       _globalThrottleSteps: Iterable[ThrottleStep],
@@ -62,6 +65,9 @@ object Simulation {
       (_maxDuration :: globalThrottleMaxDuration :: scenarioThrottlingMaxDurations).flatten.minOption
     }
 
+    val sloErrors = _slos.flatMap(slo => model.Slo.validate(slo.definition).map(error => s"$slo: $error"))
+    require(sloErrors.isEmpty, s"Invalid SLOs: ${sloErrors.mkString(", ")}")
+
     new SimulationParams(
       name,
       _populationBuilders,
@@ -70,6 +76,7 @@ object Simulation {
       _globalThrottleSteps,
       maxDuration,
       _assertions,
+      _slos.map(_.definition),
       _before,
       _after
     )
@@ -80,6 +87,7 @@ abstract class Simulation {
   private var _populationBuilders: List[PopulationBuilder] = Nil
   private var _globalProtocols: Protocols = Map.empty
   private var _assertions: Seq[Assertion] = Nil
+  private var _slos: Seq[Slo] = Nil
   private var _maxDuration: Option[FiniteDuration] = None
   private var _globalPauseType: PauseType = Constant
   private var _globalThrottleSteps: Iterable[ThrottleStep] = Nil
@@ -115,6 +123,13 @@ abstract class Simulation {
       this
     }
 
+    def slos(slos: Slo*): SetUp = this.slos(slos.toList)
+
+    def slos(slos: Iterable[Slo]): SetUp = {
+      _slos = _slos ++ slos
+      this
+    }
+
     def maxDuration(duration: FiniteDuration): SetUp = {
       _maxDuration = Some(duration)
       this
@@ -147,6 +162,7 @@ abstract class Simulation {
       _populationBuilders,
       _globalProtocols,
       _assertions,
+      _slos,
       _maxDuration,
       _globalPauseType,
       _globalThrottleSteps,
@@ -163,6 +179,7 @@ final class SimulationParams(
     val globalThrottleSteps: Iterable[ThrottleStep],
     val maxDuration: Option[FiniteDuration],
     val assertions: Seq[Assertion],
+    val slos: Seq[model.Slo],
     val before: Option[() => Unit],
     val after: Option[() => Unit]
 ) {
