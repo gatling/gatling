@@ -23,13 +23,14 @@ import java.nio.file.Files
 
 import scala.util.Using
 
-import io.gatling.charts.stats.{ GroupStatsPath, LogFileData, LogFileReader }
+import io.gatling.charts.stats.{ GeneralStats, Group, GroupStatsPath, LogFileData, LogFileReader, RequestStatsPath }
+import io.gatling.commons.stats.Status
 import io.gatling.commons.stats.assertion._
 import io.gatling.commons.util.GatlingVersion
 import io.gatling.core.config.ConfigKeys._
 import io.gatling.core.config.GatlingConfiguration
 import io.gatling.core.stats.writer.LogFileDataWriter
-import io.gatling.shared.model.assertion.{ AssertionResult, AssertionValidator }
+import io.gatling.shared.model.assertion.{ AssertionResult, AssertionStatsRepository, AssertionValidator }
 import io.gatling.shared.model.slo.{ AssertionToSlo, SloEvaluator, SloResult }
 
 import org.scalatest.flatspec.AnyFlatSpecLike
@@ -144,9 +145,36 @@ class LogFileReaderSpec extends AnyFlatSpecLike with Matchers {
     fileData.numberOfRequestInResponseTimeRanges(None, None).highCount shouldBe 0
   }
 
+  // The assertion validator reads the same stats through the assertion repository it was written for.
+  private def assertionRepository(fileData: LogFileData): AssertionStatsRepository = {
+    def toStats(stats: GeneralStats): AssertionStatsRepository.Stats =
+      AssertionStatsRepository.Stats(stats.min, stats.max, stats.count, stats.mean, stats.stdDev, stats.percentile, stats.meanRequestsPerSec)
+
+    new AssertionStatsRepository {
+      override def allRequestPaths(): List[AssertionStatsRepository.StatsPath.Request] =
+        fileData.statsPaths.collect { case RequestStatsPath(request, group) =>
+          AssertionStatsRepository.StatsPath.Request(group.map(_.hierarchy).getOrElse(Nil), request)
+        }
+
+      override def findPathByParts(parts: List[String]): Option[AssertionStatsRepository.StatsPath] =
+        fileData.statsPaths.collectFirst {
+          case RequestStatsPath(request, group) if group.map(_.hierarchy).getOrElse(Nil) ::: request :: Nil == parts =>
+            AssertionStatsRepository.StatsPath.Request(group.map(_.hierarchy).getOrElse(Nil), request)
+          case GroupStatsPath(group) if group.hierarchy == parts => AssertionStatsRepository.StatsPath.Group(group.hierarchy)
+        }
+
+      override def requestGeneralStats(group: List[String], request: Option[String], status: Option[Status]): Option[AssertionStatsRepository.Stats] =
+        fileData.requestGeneralStats(request, Option.when(group.nonEmpty)(Group(group)), status).map(toStats)
+
+      override def groupCumulatedResponseTimeGeneralStats(group: List[String], status: Option[Status]): Option[AssertionStatsRepository.Stats] =
+        fileData.groupCumulatedResponseTimeGeneralStats(Group(group), status).map(toStats)
+    }
+  }
+
   it should "give the SLOs of assertions the same results as the assertions" in {
     val fileData = logFileData()
-    val requestPaths = fileData.allRequestPaths().map(path => AssertionPath.Details(path.group ::: path.request :: Nil))
+    val repository = assertionRepository(fileData)
+    val requestPaths = repository.allRequestPaths().map(path => AssertionPath.Details(path.group ::: path.request :: Nil))
     val groupPaths = fileData.statsPaths.collect { case GroupStatsPath(group) => AssertionPath.Details(group.hierarchy) }
     val paths = AssertionPath.Global :: AssertionPath.ForAll :: AssertionPath.Details(List("unknown")) :: requestPaths ::: groupPaths
     val targets = List(
@@ -161,7 +189,7 @@ class LogFileReaderSpec extends AnyFlatSpecLike with Matchers {
     } yield Assertion(path, target, Condition.Lt(1000))
 
     val legacy = assertions.map(assertion =>
-      new AssertionValidator(fileData).validateAssertions(List(assertion)).map {
+      new AssertionValidator(repository).validateAssertions(List(assertion)).map {
         case AssertionResult.Resolved(_, success, actualValue) => Right(actualValue -> success)
         case AssertionResult.ResolutionError(_, _)             => Left("unresolved")
       }

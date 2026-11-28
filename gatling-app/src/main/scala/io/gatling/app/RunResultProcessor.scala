@@ -24,7 +24,7 @@ import io.gatling.charts.slo.SloMessages
 import io.gatling.charts.stats.{ LogFileData, LogFileReader }
 import io.gatling.core.cli.GatlingArgs
 import io.gatling.core.config.GatlingConfiguration
-import io.gatling.shared.model.slo.{ AssertionToSlo, SloEvaluator, SloResult }
+import io.gatling.shared.model.slo.{ SloEvaluator, SloResult }
 
 private final class RunResultProcessor(gatlingArgs: GatlingArgs, configuration: GatlingConfiguration) {
   def processRunResult(runResult: RunResult): StatusCode =
@@ -35,8 +35,8 @@ private final class RunResultProcessor(gatlingArgs: GatlingArgs, configuration: 
     // [e]
     initLogFileData(runResult) match {
       case Some(logFileData) =>
-        // Assertions are evaluated as the SLOs they map to, with the SLOs of the simulation.
-        val slos = logFileData.assertions.map(AssertionToSlo.toSlo) ++ logFileData.runInfo.slos
+        // The log holds the assertions as the SLOs they map to.
+        val slos = logFileData.runInfo.slos
         val sloResults = SloEvaluator.evaluate(slos, logFileData.fetch(SloEvaluator.queries(slos)))
         generateReports(runResult.runId, logFileData, sloResults)
         runStatus(sloResults)

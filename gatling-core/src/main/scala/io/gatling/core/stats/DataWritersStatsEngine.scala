@@ -32,6 +32,7 @@ import io.gatling.core.scenario.SimulationParams
 import io.gatling.core.session.GroupBlock
 import io.gatling.core.stats.writer._
 import io.gatling.core.structure.PopulationBuilder
+import io.gatling.shared.model.slo.AssertionToSlo
 
 object DataWritersStatsEngine {
   def apply(
@@ -52,8 +53,8 @@ object DataWritersStatsEngine {
           LogFileDataWriter(
             runMessage,
             scenarios,
-            simulationParams.assertions,
-            simulationParams.slos,
+            // Assertions are written as the SLOs they map to.
+            simulationParams.assertions.map(AssertionToSlo.toSlo) ++ simulationParams.slos,
             resultsDirectory.getOrElse(throw new IllegalArgumentException("Can't use the file DataWriter without setting the results directory"))
           )
       }

@@ -20,54 +20,33 @@ import scala.collection.immutable.ArraySeq
 
 import io.gatling.charts.stats.buffers.{ CountsBuffer, GeneralStatsBuffer, PercentilesBuffers }
 import io.gatling.commons.stats.{ KO, OK, Status }
-import io.gatling.commons.stats.assertion.Assertion
 import io.gatling.core.stats.ErrorStats
-import io.gatling.shared.model.assertion.AssertionStatsRepository
 import io.gatling.shared.model.slo.{ SloPath, SloStats, SloStatus }
 
 private[gatling] final class LogFileData(
     val runInfo: RunInfo,
     resultsHolder: ResultsHolder,
     step: Double
-) extends AssertionStatsRepository {
+) {
   private val secMillisecRatio: Double = 1000.0
 
-  //// BEGIN AssertionStatsRepository
-  override def allRequestPaths(): List[AssertionStatsRepository.StatsPath.Request] =
+  private def allRequestPaths(): List[SloPath.Request] =
     resultsHolder.groupAndRequestsNameBuffer.map.toList
       .collect { case (RequestStatsPath(request, group), time) =>
-        val path = AssertionStatsRepository.StatsPath.Request(group.map(_.hierarchy).getOrElse(Nil), request)
+        val path = SloPath.Request(group.map(_.hierarchy).getOrElse(Nil), request)
         val depth = group.map(_.hierarchy.size + 1).getOrElse(0)
         (path, (time, depth))
       }
       .sortBy(_._2)
       .map(_._1)
 
-  override def findPathByParts(parts: List[String]): Option[AssertionStatsRepository.StatsPath] =
+  // An assertion path doesn't say whether it targets a request or a group: the first match wins, as for assertions.
+  private def findPathByParts(parts: List[String]): Option[SloPath] =
     resultsHolder.groupAndRequestsNameBuffer.map.keys.collectFirst {
       case RequestStatsPath(request, group) if group.map(_.hierarchy).getOrElse(Nil) ::: request :: Nil == parts =>
-        AssertionStatsRepository.StatsPath.Request(group.map(_.hierarchy).getOrElse(Nil), request)
-      case GroupStatsPath(group) if group.hierarchy == parts => AssertionStatsRepository.StatsPath.Group(group.hierarchy)
+        SloPath.Request(group.map(_.hierarchy).getOrElse(Nil), request)
+      case GroupStatsPath(group) if group.hierarchy == parts => SloPath.Group(group.hierarchy)
     }
-
-  private def toAssertionStats(generalStats: GeneralStats): AssertionStatsRepository.Stats =
-    AssertionStatsRepository.Stats(
-      min = generalStats.min,
-      max = generalStats.max,
-      count = generalStats.count,
-      mean = generalStats.mean,
-      stdDev = generalStats.stdDev,
-      percentile = generalStats.percentile,
-      meanRequestsPerSec = generalStats.meanRequestsPerSec
-    )
-
-  override def requestGeneralStats(group: List[String], request: Option[String], status: Option[Status]): Option[AssertionStatsRepository.Stats] =
-    requestGeneralStats(request, if (group.nonEmpty) Some(Group(group)) else None, status).map(toAssertionStats)
-
-  override def groupCumulatedResponseTimeGeneralStats(group: List[String], status: Option[Status]): Option[AssertionStatsRepository.Stats] =
-    groupCumulatedResponseTimeGeneralStats(Group(group), status).map(toAssertionStats)
-
-  //// END AssertionStatsRepository
 
   //// BEGIN SLO stats
   private def toSloStats(generalStats: GeneralStats): SloStats.Stats =
@@ -106,7 +85,7 @@ private[gatling] final class LogFileData(
         case SloStats.Subject.AllRequests =>
           List(SloStats.PathStats(SloPath.AllRequests, requestGeneralStats(None, None, status).map(toSloStats)))
         case SloStats.Subject.EachRequest =>
-          allRequestPaths().map(path => requestStats(path.group, path.request, status))
+          allRequestPaths().map(path => requestStats(path.groups, path.name, status))
         case SloStats.Subject.Request(groups, name) =>
           Option.when(statsPaths.contains(RequestStatsPath(name, Option.when(groups.nonEmpty)(Group(groups)))))(requestStats(groups, name, status)).toList
         case SloStats.Subject.Group(groups) =>
@@ -114,16 +93,14 @@ private[gatling] final class LogFileData(
         case SloStats.Subject.EachGroup =>
           statsPaths.collect { case GroupStatsPath(group) => groupStats(group.hierarchy, status) }
         case SloStats.Subject.RequestOrGroup(parts) =>
-          findPathByParts(parts).toList.map {
-            case AssertionStatsRepository.StatsPath.Request(groups, name) => requestStats(groups, name, status)
-            case AssertionStatsRepository.StatsPath.Group(groups)         => groupStats(groups, status)
+          findPathByParts(parts).toList.collect {
+            case SloPath.Request(groups, name) => requestStats(groups, name, status)
+            case SloPath.Group(groups)         => groupStats(groups, status)
           }
       }
       query -> answer
     }.toMap
   //// END SLO stats
-
-  def assertions: List[Assertion] = runInfo.assertions
 
   val statsPaths: List[StatsPath] =
     resultsHolder.groupAndRequestsNameBuffer.map.toList
