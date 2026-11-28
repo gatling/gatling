@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+// Tests the assertion API, deprecated since 3.17.0.
+@SuppressWarnings("deprecation")
 public class CoreJavaCompileTest extends Simulation {
 
   // execs

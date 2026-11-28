@@ -18,11 +18,14 @@ package io.gatling.core.compile
 
 import java.io.ByteArrayInputStream
 
+import scala.annotation.nowarn
 import scala.concurrent.duration._
 
 import io.gatling.core.Predef._
 import io.gatling.core.feeder.Record
 
+// Tests the assertion API, deprecated since 3.17.0.
+@nowarn("cat=deprecation")
 class CoreCompileTest extends Simulation {
   // execs
   private val chain1 = exec(session => session)

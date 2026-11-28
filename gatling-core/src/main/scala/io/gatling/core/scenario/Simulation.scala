@@ -116,8 +116,10 @@ abstract class Simulation {
       this
     }
 
+    @deprecated("Use slos(...) with Slo instead", "3.17.0")
     def assertions(asserts: Assertion*): SetUp = assertions(asserts.toList)
 
+    @deprecated("Use slos(...) with Slo instead", "3.17.0")
     def assertions(asserts: Iterable[Assertion]): SetUp = {
       _assertions = _assertions ++ asserts
       this

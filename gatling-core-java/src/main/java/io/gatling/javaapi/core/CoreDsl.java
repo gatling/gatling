@@ -3739,7 +3739,10 @@ public final class CoreDsl {
    * Bootstrap a new global assertion that targets stats aggregated on all requests
    *
    * @return the next DSL step
+   * @deprecated since 3.17.0, use {@link Simulation.SetUp#slos(Slo...)} with {@link Slo#requests()}
+   *     instead
    */
+  @Deprecated
   public static Assertion.@NonNull WithPath global() {
     return new Assertion.WithPath(AssertionPath.Global$.MODULE$);
   }
@@ -3748,7 +3751,10 @@ public final class CoreDsl {
    * Bootstrap a new forAll assertion that targets stats on each individual request type
    *
    * @return the next DSL step
+   * @deprecated since 3.17.0, use {@link Simulation.SetUp#slos(Slo...)} with {@link
+   *     Slo#forEachRequest()} instead
    */
+  @Deprecated
   public static Assertion.@NonNull WithPath forAll() {
     return new Assertion.WithPath(AssertionPath.ForAll$.MODULE$);
   }
@@ -3757,7 +3763,10 @@ public final class CoreDsl {
    * Bootstrap a new details assertion that targets stats on a specific request type
    *
    * @return the next DSL step
+   * @deprecated since 3.17.0, use {@link Simulation.SetUp#slos(Slo...)} with {@link
+   *     Slo#request(String, String...)} or {@link Slo#group(String, String...)} instead
    */
+  @Deprecated
   public static Assertion.@NonNull WithPath details(@NonNull String... parts) {
     Seq<String> stringSeq = toScalaSeq(parts);
     return new Assertion.WithPath(new AssertionPath.Details(stringSeq.toList()));

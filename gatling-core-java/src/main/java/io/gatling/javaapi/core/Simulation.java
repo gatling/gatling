@@ -118,7 +118,9 @@ public abstract class Simulation {
      *
      * @param assertions the assertions
      * @return the same mutated setup instance
+     * @deprecated since 3.17.0, use {@link #slos(Slo...)} instead
      */
+    @Deprecated
     public @NonNull SetUp assertions(@NonNull Assertion... assertions) {
       return assertions(Arrays.asList(assertions));
     }
@@ -128,7 +130,9 @@ public abstract class Simulation {
      *
      * @param assertions the assertions
      * @return the same mutated setup instance
+     * @deprecated since 3.17.0, use {@link #slos(List)} instead
      */
+    @Deprecated
     public @NonNull SetUp assertions(@NonNull List<Assertion> assertions) {
       _assertions.addAll(assertions);
       return this;

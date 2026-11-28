@@ -16,6 +16,8 @@
 
 package io.gatling.core.assertion
 
+import scala.annotation.nowarn
+
 import io.gatling.commons.stats.{ KO, OK, Status }
 import io.gatling.commons.stats.assertion.Assertion
 import io.gatling.core.config.GatlingConfiguration
@@ -32,6 +34,8 @@ final case class Stats(
     status: Option[Status] = None
 )
 
+// Tests the assertion API, deprecated since 3.17.0.
+@nowarn("cat=deprecation")
 class AssertionSpec extends AnyFlatSpecLike with Matchers with AssertionSupport {
   implicit val configuration: GatlingConfiguration = GatlingConfiguration.loadForTest()
 

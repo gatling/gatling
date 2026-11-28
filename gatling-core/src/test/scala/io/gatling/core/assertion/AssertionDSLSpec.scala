@@ -16,12 +16,16 @@
 
 package io.gatling.core.assertion
 
+import scala.annotation.nowarn
+
 import io.gatling.commons.stats.assertion._
 import io.gatling.core.config.GatlingConfiguration
 
 import org.scalatest.flatspec.AnyFlatSpecLike
 import org.scalatest.matchers.should.Matchers
 
+// Tests the assertion API, deprecated since 3.17.0.
+@nowarn("cat=deprecation")
 class AssertionDSLSpec extends AnyFlatSpecLike with Matchers with AssertionSupport {
   "The Assertion DSL builders" should "produce the expected Assertions ASTs" in {
     implicit val configuration: GatlingConfiguration = GatlingConfiguration.loadForTest()
