@@ -71,15 +71,6 @@ public final class Slo {
     return new Slo(wrapped.compliance(percent));
   }
 
-  /**
-   * Report the SLO without failing the run when it is not met.
-   *
-   * @return a new Slo
-   */
-  public @NonNull Slo warnOnBreach() {
-    return new Slo(wrapped.warnOnBreach());
-  }
-
   @Override
   public String toString() {
     return wrapped.toString();

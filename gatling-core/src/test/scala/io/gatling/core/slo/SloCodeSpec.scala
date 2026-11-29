@@ -38,13 +38,18 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
     Slo.forEachGroup.successRatio.between(90, 100) -> """Slo.forEachGroup.successRatio.between(90, 100)""",
     Slo.group("Checkout").duration.stdDev.between(1, 5, inclusive = false) -> """Slo.group("Checkout").duration.stdDev.between(1, 5, inclusive = false)""",
     Slo.requests.errorCount.in(0, 1) -> """Slo.requests.errorCount.in(0, 1)""",
-    Slo.requests.throughput.gt(0.5).warnOnBreach -> """Slo.requests.throughput.gt(0.5).warnOnBreach""",
+    Slo.requests.throughput.gt(0.5) -> """Slo.requests.throughput.gt(0.5)""",
     Slo.group("Checkout").duration.mean.lt(3000) -> """Slo.group("Checkout").duration.mean.lt(3000)""",
     Slo.requests.responseTime.percentile(75).lt(2500).per(60.seconds).compliance(90) ->
       """Slo.requests.responseTime.percentile(75).lt(2500).per(60.seconds).compliance(90)"""
   )
 
-  "SloCode" should "write the Scala code that builds an SLO" in {
+  "SloCode" should "not write an SLO that only warns, which the DSL cannot build" in {
+    SloCode.render(Slo.requests.throughput.gt(0.5).definition.copy(severity = model.SloSeverity.Warn), Syntax.Scala) shouldBe
+      Left("the DSL has no SLO that only warns")
+  }
+
+  it should "write the Scala code that builds an SLO" in {
     scalaCases.foreach { case (slo, code) =>
       SloCode.render(slo.definition, Syntax.Scala) shouldBe Right(code)
     }
@@ -53,8 +58,8 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
   it should "write the Java code that builds an SLO" in {
     SloCode.render(Slo.request("Checkout", "Login").responseTime.percentile(95).lt(500).definition, Syntax.Java) shouldBe
       Right("""Slo.request("Checkout", "Login").responseTime().percentile(95).lt(500)""")
-    SloCode.render(Slo.group("Checkout").errorRatio.between(1, 5, inclusive = false).warnOnBreach.definition, Syntax.Java) shouldBe
-      Right("""Slo.group("Checkout").errorRatio().between(1, 5, false).warnOnBreach()""")
+    SloCode.render(Slo.group("Checkout").errorRatio.between(1, 5, inclusive = false).definition, Syntax.Java) shouldBe
+      Right("""Slo.group("Checkout").errorRatio().between(1, 5, false)""")
     SloCode.render(Slo.requests.responseTime.max.is(2500).per(10.seconds).definition, Syntax.Java) shouldBe
       Right("""Slo.requests().responseTime().max().is(2500).per(Duration.ofSeconds(10))""")
   }

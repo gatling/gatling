@@ -83,7 +83,8 @@ private[gatling] object SloCode {
     for {
       scope <- writer.scope(slo.scope)
       measure <- writer.measure(slo.measure)
-    } yield scope + measure + writer.condition(slo.condition) + writer.window(slo.window) + writer.compliance(slo) + writer.severity(slo.severity)
+      _ <- writer.checkSeverity(slo.severity)
+    } yield scope + measure + writer.condition(slo.condition) + writer.window(slo.window) + writer.compliance(slo)
   }
 
   private final class Writer(syntax: Syntax) {
@@ -194,10 +195,11 @@ private[gatling] object SloCode {
     def compliance(slo: Slo): String =
       if (slo.compliance == 100) "" else call("compliance", number(slo.compliance))
 
-    def severity(severity: SloSeverity): String =
+    // An SLO written in code fails the run when it is not met. Only Gatling Enterprise sets the severity warn, on the SLOs of a test.
+    def checkSeverity(severity: SloSeverity): Either[String, Unit] =
       severity match {
-        case SloSeverity.Fail => ""
-        case SloSeverity.Warn => call("warnOnBreach")
+        case SloSeverity.Fail => Right(())
+        case SloSeverity.Warn => Left("the DSL has no SLO that only warns")
       }
   }
 }

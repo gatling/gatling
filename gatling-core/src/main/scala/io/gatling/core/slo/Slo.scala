@@ -36,9 +36,6 @@ final class Slo private[gatling] (private[gatling] val definition: model.Slo) {
   /** The percentage of the windows that must meet the condition, 100 by default. Only for an SLO with a window. */
   def compliance(percent: Double): Slo = new Slo(definition.copy(compliance = percent))
 
-  /** Reports the SLO without failing the run when it is not met. */
-  def warnOnBreach: Slo = new Slo(definition.copy(severity = model.SloSeverity.Warn))
-
   override def toString: String = definition.toString
 }
 
