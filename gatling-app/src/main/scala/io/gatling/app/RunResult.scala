@@ -16,4 +16,10 @@
 
 package io.gatling.app
 
-final class RunResult(val runId: String, val hasAssertions: Boolean)
+import io.gatling.commons.stats.assertion.Assertion
+import io.gatling.core.slo.SloCode
+
+final class RunResult(val runId: String, val hasAssertions: Boolean, private[app] val deprecatedAssertions: Option[DeprecatedAssertions])
+
+/** The assertions of the simulation, to show the SLOs that replace them in the language of the simulation. */
+private[app] final class DeprecatedAssertions(val assertions: List[Assertion], val syntax: SloCode.Syntax)

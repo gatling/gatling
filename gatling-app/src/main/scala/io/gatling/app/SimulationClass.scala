@@ -19,10 +19,14 @@ package io.gatling.app
 import java.lang.reflect.Modifier
 
 import io.gatling.core.scenario.{ Simulation, SimulationParams }
+import io.gatling.core.slo.SloCode
 
 sealed abstract class SimulationClass(clazz: Class[_]) extends Product with Serializable {
   def simpleName: String = clazz.getSimpleName
   def params: SimulationParams
+
+  /** The syntax of the SLO code to show to the user, none when the language has no SLO API yet. */
+  private[app] def sloSyntax: Option[SloCode.Syntax]
 }
 
 object SimulationClass {
@@ -46,13 +50,22 @@ object SimulationClass {
   final case class Scala(clazz: Class[Simulation]) extends SimulationClass(clazz) {
     override def params: SimulationParams =
       clazz.getConstructor().newInstance().params
+
+    override private[app] def sloSyntax: Option[SloCode.Syntax] = Some(SloCode.Syntax.Scala)
   }
   final case class Java(clazz: Class[JavaSimulation]) extends SimulationClass(clazz) {
     override def params: SimulationParams =
       clazz.getConstructor().newInstance().params(null)
+
+    // The Kotlin compiler adds the kotlin.Metadata annotation to every class.
+    override private[app] def sloSyntax: Option[SloCode.Syntax] =
+      Some(if (clazz.getAnnotations.exists(_.annotationType.getName == "kotlin.Metadata")) SloCode.Syntax.Kotlin else SloCode.Syntax.Java)
   }
   final case class JavaScript(clazz: Class[JavaSimulation], simulationName: String) extends SimulationClass(clazz) {
     override def params: SimulationParams =
       clazz.getConstructor().newInstance().params(simulationName)
+
+    // The JavaScript SDK has no SLO API yet.
+    override private[app] def sloSyntax: Option[SloCode.Syntax] = None
   }
 }

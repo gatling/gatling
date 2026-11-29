@@ -41,7 +41,7 @@ private[gatling] final class LogFileData(
       .map(_._1)
 
   // An assertion path doesn't say whether it targets a request or a group: the first match wins, as for assertions.
-  private def findPathByParts(parts: List[String]): Option[SloPath] =
+  private[gatling] def findPathByParts(parts: List[String]): Option[SloPath] =
     resultsHolder.groupAndRequestsNameBuffer.map.keys.collectFirst {
       case RequestStatsPath(request, group) if group.map(_.hierarchy).getOrElse(Nil) ::: request :: Nil == parts =>
         SloPath.Request(group.map(_.hierarchy).getOrElse(Nil), request)

@@ -24,9 +24,12 @@ import io.gatling.charts.slo.SloMessages
 import io.gatling.charts.stats.{ LogFileData, LogFileReader }
 import io.gatling.core.cli.GatlingArgs
 import io.gatling.core.config.GatlingConfiguration
+import io.gatling.core.slo.SloCode
 import io.gatling.shared.model.slo.{ SloEvaluator, SloResult }
 
-private final class RunResultProcessor(gatlingArgs: GatlingArgs, configuration: GatlingConfiguration) {
+import com.typesafe.scalalogging.StrictLogging
+
+private final class RunResultProcessor(gatlingArgs: GatlingArgs, configuration: GatlingConfiguration) extends StrictLogging {
   def processRunResult(runResult: RunResult): StatusCode =
     // [e]
     //
@@ -39,7 +42,9 @@ private final class RunResultProcessor(gatlingArgs: GatlingArgs, configuration: 
         val slos = logFileData.runInfo.slos
         val sloResults = SloEvaluator.evaluate(slos, logFileData.fetch(SloEvaluator.queries(slos)))
         generateReports(runResult.runId, logFileData, sloResults)
-        runStatus(sloResults)
+        val statusCode = runStatus(sloResults)
+        runResult.deprecatedAssertions.foreach(warnDeprecatedAssertions(_, logFileData))
+        statusCode
 
       case _ =>
         StatusCode.Success
@@ -70,6 +75,13 @@ private final class RunResultProcessor(gatlingArgs: GatlingArgs, configuration: 
         .generateFor(reportsGenerationInputs)
       println(s"Reports generated, please open the following file: ${indexFile.toUri}")
     }
+
+  // The run stats tell if an assertion path is a request or a group: the replacement code must say it.
+  private def warnDeprecatedAssertions(deprecatedAssertions: DeprecatedAssertions, logFileData: LogFileData): Unit =
+    logger.warn(
+      "Assertions are deprecated since Gatling 3.17.0. Replace assertions(...) with these SLOs, they give the same results:" + System.lineSeparator +
+        SloCode.assertionsReplacement(deprecatedAssertions.assertions, deprecatedAssertions.syntax, logFileData.findPathByParts)
+    )
 
   private def runStatus(sloResults: List[SloResult]): StatusCode = {
     sloResults.flatMap(SloMessages.consoleLines).foreach(println)

@@ -67,7 +67,10 @@ private[gatling] class Runner(system: ActorSystem, eventLoopGroup: EventLoopGrou
         //
         //
         // [e]
-        new RunResult(runMessage.runId, simulationParams.assertions.nonEmpty || simulationParams.slos.nonEmpty)
+        val deprecatedAssertions = Option
+          .when(simulationParams.assertions.nonEmpty)(simulationParams.assertions.toList)
+          .flatMap(assertions => selection.simulationClass.sloSyntax.map(new DeprecatedAssertions(assertions, _)))
+        new RunResult(runMessage.runId, simulationParams.assertions.nonEmpty || simulationParams.slos.nonEmpty, deprecatedAssertions)
     }
   }
 

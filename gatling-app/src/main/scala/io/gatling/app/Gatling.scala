@@ -61,7 +61,7 @@ object Gatling extends StrictLogging {
 
       val configuration = loadConfiguration()
       val runResult = gatlingArgs.reportsOnly match {
-        case Some(runId) => new RunResult(runId, hasAssertions = true)
+        case Some(runId) => new RunResult(runId, hasAssertions = true, deprecatedAssertions = None)
         case _           =>
           // start actor system before creating simulation instance, some components might need it (e.g. shutdown hook)
           val system = new ActorSystem
