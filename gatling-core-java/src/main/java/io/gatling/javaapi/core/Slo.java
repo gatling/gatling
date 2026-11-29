@@ -80,15 +80,6 @@ public final class Slo {
     return new Slo(wrapped.warnOnBreach());
   }
 
-  /**
-   * Stop the run as soon as the SLO is not met, and fail it. Gatling Enterprise only.
-   *
-   * @return a new Slo
-   */
-  public @NonNull Slo stopRunOnBreach() {
-    return new Slo(wrapped.stopRunOnBreach());
-  }
-
   @Override
   public String toString() {
     return wrapped.toString();

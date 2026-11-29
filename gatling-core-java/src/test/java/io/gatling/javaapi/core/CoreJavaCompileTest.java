@@ -432,7 +432,7 @@ public class CoreJavaCompileTest extends Simulation {
                 .lt(5)
                 .per(Duration.ofSeconds(10))
                 .compliance(95)
-                .stopRunOnBreach(),
+                .warnOnBreach(),
             Slo.requests()
                 .responseTime()
                 .percentile(75)

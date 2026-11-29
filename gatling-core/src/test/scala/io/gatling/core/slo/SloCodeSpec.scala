@@ -39,7 +39,7 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
     Slo.group("Checkout").duration.stdDev.between(1, 5, inclusive = false) -> """Slo.group("Checkout").duration.stdDev.between(1, 5, inclusive = false)""",
     Slo.requests.errorCount.in(0, 1) -> """Slo.requests.errorCount.in(0, 1)""",
     Slo.requests.throughput.gt(0.5).warnOnBreach -> """Slo.requests.throughput.gt(0.5).warnOnBreach""",
-    Slo.group("Checkout").duration.mean.lt(3000).stopRunOnBreach -> """Slo.group("Checkout").duration.mean.lt(3000).stopRunOnBreach""",
+    Slo.group("Checkout").duration.mean.lt(3000) -> """Slo.group("Checkout").duration.mean.lt(3000)""",
     Slo.requests.responseTime.percentile(75).lt(2500).per(60.seconds).compliance(90) ->
       """Slo.requests.responseTime.percentile(75).lt(2500).per(60.seconds).compliance(90)"""
   )

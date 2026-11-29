@@ -39,9 +39,6 @@ final class Slo private[gatling] (private[gatling] val definition: model.Slo) {
   /** Reports the SLO without failing the run when it is not met. */
   def warnOnBreach: Slo = new Slo(definition.copy(severity = model.SloSeverity.Warn))
 
-  /** Stops the run as soon as the SLO is not met, and fails it. Gatling Enterprise only. */
-  def stopRunOnBreach: Slo = new Slo(definition.copy(severity = model.SloSeverity.StopRun))
-
   override def toString: String = definition.toString
 }
 

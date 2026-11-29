@@ -196,9 +196,8 @@ private[gatling] object SloCode {
 
     def severity(severity: SloSeverity): String =
       severity match {
-        case SloSeverity.Fail    => ""
-        case SloSeverity.Warn    => call("warnOnBreach")
-        case SloSeverity.StopRun => call("stopRunOnBreach")
+        case SloSeverity.Fail => ""
+        case SloSeverity.Warn => call("warnOnBreach")
       }
   }
 }

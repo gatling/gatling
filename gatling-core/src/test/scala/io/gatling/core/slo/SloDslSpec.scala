@@ -37,12 +37,12 @@ class SloDslSpec extends AnyFlatSpecLike with Matchers {
   }
 
   it should "set the window, the compliance and the severity" in {
-    val slo = Slo.group("Checkout").activeTime.percentile(95).lt(500).per(10.seconds).compliance(95).stopRunOnBreach.definition
+    val slo = Slo.group("Checkout").activeTime.percentile(95).lt(500).per(10.seconds).compliance(95).warnOnBreach.definition
     slo.scope shouldBe SloScope.Group(List("Checkout"))
     slo.measure shouldBe SloMeasure.ActiveTime(SloStat.Percentile(95))
     slo.window shouldBe SloWindow.Fixed(10)
     slo.compliance shouldBe 95
-    slo.severity shouldBe SloSeverity.StopRun
+    slo.severity shouldBe SloSeverity.Warn
   }
 
   it should "reject a window that is not a whole number of seconds" in {
