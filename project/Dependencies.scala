@@ -60,7 +60,7 @@ object Dependencies {
 
   // Recorder dependencies
   private val scalaSwing                     = "org.scala-lang.modules"       %% "scala-swing"                 % "3.0.0"
-  private val bouncyCastle                   = "io.gatling"                    % "gatling-recorder-bc-shaded"  % "1.85.0"
+  private val bouncyCastle                   = "io.gatling"                    % "gatling-recorder-bc-shaded"  % "1.87.0"
 
   // Test dependencies
   private val activemqBroker                 = "org.apache.activemq"           % "activemq-broker"             % "6.4.0"        % Test
