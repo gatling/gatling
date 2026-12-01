@@ -24,6 +24,7 @@ object ConfigKeys {
     val RawFileBodiesInMemoryMaxSize = "gatling.core.rawFileBodiesInMemoryMaxSize"
     val PebbleFileBodiesCacheMaxCapacity = "gatling.core.pebbleFileBodiesCacheMaxCapacity"
     val FeederAdaptiveLoadModeThreshold = "gatling.core.feederAdaptiveLoadModeThreshold"
+    val FeederPerUserMaxRecords = "gatling.core.feederPerUserMaxRecords"
     val ShutdownTimeout = "gatling.core.shutdownTimeout"
 
     object extract {

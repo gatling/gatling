@@ -66,6 +66,7 @@ object GatlingConfiguration extends StrictLogging {
       rawFileBodiesInMemoryMaxSize = config.getLong(core.RawFileBodiesInMemoryMaxSize),
       pebbleFileBodiesCacheMaxCapacity = config.getLong(core.PebbleFileBodiesCacheMaxCapacity),
       feederAdaptiveLoadModeThreshold = config.getLong(core.FeederAdaptiveLoadModeThreshold) * 1048576,
+      feederPerUserMaxRecords = config.getInt(core.FeederPerUserMaxRecords),
       shutdownTimeout = config.getLong(core.ShutdownTimeout),
       extract = new ExtractConfiguration(
         regex = new RegexConfiguration(
@@ -243,6 +244,7 @@ final class CoreConfiguration(
     val rawFileBodiesInMemoryMaxSize: Long,
     val pebbleFileBodiesCacheMaxCapacity: Long,
     val feederAdaptiveLoadModeThreshold: Long,
+    val feederPerUserMaxRecords: Int,
     val shutdownTimeout: Long
 ) {
   val charset: Charset = Charset.forName(encoding)

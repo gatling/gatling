@@ -16,8 +16,6 @@
 
 package io.gatling.core.action
 
-import java.{ util => ju }
-
 import scala.util.control.NonFatal
 
 import io.gatling.commons.validation._
@@ -25,8 +23,6 @@ import io.gatling.core.actor.{ Actor, ActorRef, Behavior }
 import io.gatling.core.controller.Controller
 import io.gatling.core.feeder.{ Feeder, Record }
 import io.gatling.core.session.Session
-
-import io.github.metarank.cfor._
 
 private[core] object FeedActor {
   private val EmptyFeederFailure = "feeder is now empty".failure
@@ -59,22 +55,6 @@ private final class FeedActor[T] private (
       FeedActor.EmptyFeederFailure
     }
 
-  private def toJavaValues(array: Array[Record[Any]], n: Int, key: String): ju.List[Any] = {
-    val values = new ju.ArrayList[Any](n)
-    cfor(0 until n) { j =>
-      values.add(array(j)(key))
-    }
-    values
-  }
-
-  private def toScalaValues(array: Array[Record[Any]], n: Int, key: String): Seq[Any] = {
-    val values = new Array[Any](n)
-    cfor(0 until n) { j =>
-      values(j) = array(j)(key)
-    }
-    values.toSeq
-  }
-
   private def pollMultipleRecords(n: Int): Validation[Record[Any]] = {
     val array = new Array[Record[Any]](n)
     var i = 0
@@ -84,10 +64,7 @@ private final class FeedActor[T] private (
     }
 
     if (i == n) {
-      array(0).map { case (key, _) =>
-        val values = if (generateJavaCollection) toJavaValues(array, n, key) else toScalaValues(array, n, key)
-        key -> values
-      }.success
+      FeedRecords.merge(array, n, generateJavaCollection).success
     } else {
       FeedActor.EmptyFeederFailure
     }

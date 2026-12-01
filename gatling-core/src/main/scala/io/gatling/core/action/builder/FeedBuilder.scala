@@ -20,15 +20,17 @@ import java.{ util => ju }
 
 import scala.jdk.CollectionConverters._
 
-import io.gatling.core.action.{ Action, Feed, FeedActor, FeedMessage }
+import io.gatling.core.action.{ Action, Feed, FeedActor, FeedMessage, PerUserFeed }
 import io.gatling.core.actor.ActorRef
-import io.gatling.core.feeder.{ FeederBuilder, NamedFeederBuilder }
+import io.gatling.core.feeder.{ FeederBuilder, NamedFeederBuilder, Record, SourceFeederBuilder }
 import io.gatling.core.session.Expression
 import io.gatling.core.structure.ScenarioContext
 import io.gatling.core.util.NameGen
 
 private[core] object FeedBuilder {
   private val Instances = new ju.HashMap[Long, ActorRef[FeedMessage]].asScala
+  // records of the perUser feeders, loaded once per feeder and shared by all the Actions built from it
+  private val PerUserRecords = new ju.HashMap[Long, Array[Record[Any]]].asScala
 }
 
 private[core] final class FeedBuilder(
@@ -49,7 +51,6 @@ private[core] final class FeedBuilder(
       try {
         feederBuilder()
       } catch {
-        // require()
         case e: IllegalArgumentException =>
           throw new IllegalArgumentException(s"Failed to create feeder $feederName$callSiteHint: ${e.getMessage}.") {
             override def fillInStackTrace(): Throwable = this
@@ -65,8 +66,36 @@ private[core] final class FeedBuilder(
     ctx.coreComponents.actorSystem.actorOf(props)
   }
 
-  override def build(ctx: ScenarioContext, next: Action): Action = {
-    val feedActor = FeedBuilder.Instances.getOrElseUpdate(feederBuilderKey, newFeedActor(ctx))
-    new Feed(feedActor, number, ctx.coreComponents.statsEngine, ctx.coreComponents.clock, next)
-  }
+  private def loadPerUserRecords(sourceFeederBuilder: SourceFeederBuilder[_]): Array[Record[Any]] =
+    try {
+      sourceFeederBuilder.perUserRecords().toArray
+    } catch {
+      case e: IllegalArgumentException =>
+        throw new IllegalArgumentException(s"Failed to create feeder ${sourceFeederBuilder.name}$callSiteHint: ${e.getMessage}.") {
+          override def fillInStackTrace(): Throwable = this
+        }
+    }
+
+  override def build(ctx: ScenarioContext, next: Action): Action =
+    feederBuilder match {
+      case sourceFeederBuilder: SourceFeederBuilder[_] if sourceFeederBuilder.options.perUser =>
+        val records = FeedBuilder.PerUserRecords.getOrElseUpdate(feederBuilderKey, loadPerUserRecords(sourceFeederBuilder))
+        new PerUserFeed(
+          sourceFeederBuilder.name,
+          records,
+          sourceFeederBuilder.options.strategy,
+          feederBuilderKey.toString,
+          number,
+          generateJavaCollection,
+          callSiteHint,
+          ctx.coreComponents.controller,
+          ctx.coreComponents.statsEngine,
+          ctx.coreComponents.clock,
+          next
+        )
+
+      case _ =>
+        val feedActor = FeedBuilder.Instances.getOrElseUpdate(feederBuilderKey, newFeedActor(ctx))
+        new Feed(feedActor, number, ctx.coreComponents.statsEngine, ctx.coreComponents.clock, next)
+    }
 }

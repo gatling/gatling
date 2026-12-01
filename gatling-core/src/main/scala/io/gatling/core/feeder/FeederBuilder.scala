@@ -32,6 +32,16 @@ sealed trait FeederBuilderBase[T] extends FeederBuilder {
   def readRecords: Seq[Record[Any]]
   def recordsCount: Int
   def shard: FeederBuilderBase[T]
+
+  /**
+   * Have each virtual user walk the records on its own, as if it had its own private copy of the feeder, instead of sharing one single sequence of records with
+   * all the other virtual users. The strategy applies to each virtual user independently, eg with queue, each virtual user gets the first record on its first
+   * feed, and the run is stopped once a virtual user has consumed all the records.
+   *
+   * Records are always loaded in memory, once, and shared by all the virtual users, which only track their position in their Session. Their number is hence
+   * capped by `gatling.core.feederPerUserMaxRecords`.
+   */
+  def perUser: FeederBuilderBase[T]
 }
 
 sealed trait FileBasedFeederBuilder[T] extends FeederBuilderBase[T] {
@@ -41,6 +51,7 @@ sealed trait FileBasedFeederBuilder[T] extends FeederBuilderBase[T] {
   override def circular: FileBasedFeederBuilder[T]
   override def transform(f: PartialFunction[(String, T), Any]): FileBasedFeederBuilder[Any]
   override def shard: FileBasedFeederBuilder[T]
+  override def perUser: FileBasedFeederBuilder[T]
   def unzip: FileBasedFeederBuilder[T]
 }
 
@@ -51,6 +62,7 @@ sealed trait SeparatedValuesFeederBuilder[T] extends FileBasedFeederBuilder[T] {
   override def circular: SeparatedValuesFeederBuilder[T]
   override def transform(f: PartialFunction[(String, T), Any]): SeparatedValuesFeederBuilder[Any]
   override def shard: SeparatedValuesFeederBuilder[T]
+  override def perUser: SeparatedValuesFeederBuilder[T]
   override def unzip: SeparatedValuesFeederBuilder[T]
 
   /**
@@ -92,6 +104,36 @@ final case class SourceFeederBuilder[T](
 
   override def shard: SourceFeederBuilder[T] = this.modify(_.options.shard).setTo(true)
 
+  override def perUser: SourceFeederBuilder[T] = this.modify(_.options.perUser).setTo(true)
+
+  /**
+   * Load the records of a [[perUser]] feeder. Reads at most one record more than the configured limit, so a file that's too large fails fast instead of blowing
+   * the heap.
+   */
+  private[gatling] def perUserRecords(): IndexedSeq[Record[Any]] = {
+    val maxRecords = configuration.core.feederPerUserMaxRecords
+    require(maxRecords > 0, s"gatling.core.feederPerUserMaxRecords must be strictly positive but was $maxRecords")
+    // records are loaded in order, the strategy is applied by each virtual user
+    val feeder = source.feeder(options.modify(_.strategy).setTo(FeederStrategy.Queue), configuration)
+    val records =
+      try {
+        // Long to not overflow when the limit is Int.MaxValue
+        feeder.take(math.min(maxRecords.toLong + 1, Int.MaxValue.toLong).toInt).toVector
+      } finally {
+        feeder match {
+          case closeable: AutoCloseable => closeable.close()
+          case _                        =>
+        }
+      }
+
+    require(records.nonEmpty, s"perUser feeder ${source.name} must not be empty")
+    require(
+      records.sizeIs <= maxRecords,
+      s"perUser feeder ${source.name} has more than $maxRecords records, as defined by gatling.core.feederPerUserMaxRecords. Either reduce the number of records or raise the limit, keeping in mind they're all loaded in memory"
+    )
+    records
+  }
+
   override def headers(firstHeader: String, otherHeaders: String*): SourceFeederBuilder[T] = {
     val headers = firstHeader +: otherHeaders
 
@@ -111,7 +153,7 @@ final case class SourceFeederBuilder[T](
 
 object FeederOptions {
   def default[T]: FeederOptions[T] =
-    new FeederOptions[T](shard = false, unzip = false, conversion = None, strategy = FeederStrategy.Queue, headers = None)
+    new FeederOptions[T](shard = false, unzip = false, conversion = None, strategy = FeederStrategy.Queue, headers = None, perUser = false)
 }
 
 final case class FeederOptions[T](
@@ -119,5 +161,6 @@ final case class FeederOptions[T](
     unzip: Boolean,
     conversion: Option[Record[T] => Record[Any]],
     strategy: FeederStrategy,
-    headers: Option[Seq[String]]
+    headers: Option[Seq[String]],
+    perUser: Boolean
 )

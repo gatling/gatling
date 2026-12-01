@@ -104,6 +104,21 @@ public interface FeederBuilder<T> {
   @NonNull FeederBuilder<T> shard();
 
   /**
+   * Have each virtual user walk the records on its own, as if it had its own private copy of the
+   * feeder, instead of sharing one single sequence of records with all the other virtual users. The
+   * strategy applies to each virtual user independently, eg with queue, each virtual user gets the
+   * first record on its first feed, and the run is stopped once a virtual user has consumed all the
+   * records.
+   *
+   * <p>Records are always loaded in memory, once, and shared by all the virtual users, which only
+   * track their position in their Session. Their number is hence capped by {@code
+   * gatling.core.feederPerUserMaxRecords}.
+   *
+   * @return a new FeederBuilder
+   */
+  @NonNull FeederBuilder<T> perUser();
+
+  /**
    * For internal use only
    *
    * @return the wrapped Scala instance
@@ -131,6 +146,9 @@ public interface FeederBuilder<T> {
 
     @Override
     @NonNull FileBased<T> shard();
+
+    @Override
+    @NonNull FileBased<T> perUser();
 
     /**
      * Advice to unzip the underlying source because it's a zip or tar file
@@ -160,6 +178,9 @@ public interface FeederBuilder<T> {
 
     @Override
     @NonNull SeparatedValues<T> shard();
+
+    @Override
+    @NonNull SeparatedValues<T> perUser();
 
     @Override
     @NonNull SeparatedValues<T> unzip();
@@ -324,6 +345,12 @@ public interface FeederBuilder<T> {
     @NonNull
     public SeparatedValues<T> shard() {
       return make(FileBasedFeederBuilder::shard);
+    }
+
+    @Override
+    @NonNull
+    public SeparatedValues<T> perUser() {
+      return make(FileBasedFeederBuilder::perUser);
     }
 
     @Override

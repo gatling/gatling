@@ -104,4 +104,35 @@ class FeederBuilderSpec extends AnyFlatSpecLike with Matchers with FeederSupport
 
     cantTransform.fold(fail("Could not find key"))(_ shouldBe "Test")
   }
+
+  "SourceFeederBuilder.perUserRecords" should "load the records in order, whatever the strategy, transformed" in {
+    IndexedSeq(Map("1" -> "a"), Map("1" -> "b"), Map("1" -> "c")).shuffle.perUser
+      .transform { case (_, value) => value + value }
+      .asInstanceOf[SourceFeederBuilder[Any]]
+      .perUserRecords() shouldBe Seq(Map("1" -> "aa"), Map("1" -> "bb"), Map("1" -> "cc"))
+  }
+
+  it should "load the records of a file" in {
+    csv("sample-no-headers.csv").headers("foo", "bar").perUser.asInstanceOf[SourceFeederBuilder[String]].perUserRecords() should have size 2
+  }
+
+  it should "accept exactly gatling.core.feederPerUserMaxRecords records" in {
+    val limitedConfiguration = GatlingConfiguration.loadForTest("gatling.core.feederPerUserMaxRecords" -> 2)
+    csv("sample-no-headers.csv")(limitedConfiguration)
+      .headers("foo", "bar")
+      .perUser
+      .asInstanceOf[SourceFeederBuilder[String]]
+      .perUserRecords() should have size 2
+  }
+
+  it should "fail when there are more records than gatling.core.feederPerUserMaxRecords" in {
+    val limitedConfiguration = GatlingConfiguration.loadForTest("gatling.core.feederPerUserMaxRecords" -> 1)
+    an[IllegalArgumentException] should be thrownBy
+      csv("sample-no-headers.csv")(limitedConfiguration).headers("foo", "bar").perUser.asInstanceOf[SourceFeederBuilder[String]].perUserRecords()
+  }
+
+  it should "fail when there are no records" in {
+    an[IllegalArgumentException] should be thrownBy
+      csv("empty.csv").perUser.asInstanceOf[SourceFeederBuilder[String]].perUserRecords()
+  }
 }
