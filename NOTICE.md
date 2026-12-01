@@ -176,10 +176,10 @@ This product depends on SimpleFlatMapper, distributed by Arnaud Roger:
   * License: license/LICENSE.sfm.mit.txt (MIT License)
   * Homepage: https://github.com/arnaudroger/SimpleFlatMapper
 
-This product depends on JMESPATH-Java, distributed by Burt AB:
+This product depends on JMESPATH-Java, distributed by Burt AB, in a fork distributed by GatlingCorp:
 
   * License: license/LICENSE.jmespathjava.bsd3.txt (BSD 3-Clause License)
-  * Homepage: https://github.com/burtcorp/jmespath-java
+  * Homepage: https://github.com/gatling/jmespath-java
 
 This product depends on Brotli, distributed by Google:
 

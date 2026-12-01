@@ -36,7 +36,7 @@ object Dependencies {
   private val config                         = "com.typesafe"                  % "config"                      % "1.4.10"
   private val fastUuid                       = "com.eatthepath"                % "fast-uuid"                   % "0.2.0"
   private val jackson                        = "com.fasterxml.jackson.core"    % "jackson-databind"            % "2.23.0"
-  private val jmespath                       = "io.burt"                       % "jmespath-jackson"            % "0.6.0"
+  private val jmespath                       = "io.gatling"                    % "gatling-jmespath-jackson2"   % "1.0.0"
   private val jmsApi                         = "jakarta.jms"                   % "jakarta.jms-api"             % "3.1.0"
   private val joddUtil                       = "org.jodd"                      % "jodd-util"                   % "6.3.0"
   private val jspecify                       = "org.jspecify"                  % "jspecify"                    % "1.0.1"

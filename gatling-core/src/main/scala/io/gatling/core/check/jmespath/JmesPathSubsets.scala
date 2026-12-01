@@ -24,9 +24,8 @@ import scala.util.Try
 import scala.util.control.NonFatal
 
 import io.gatling.core.json.JsonSubset
-
-import io.burt.jmespath.Expression
-import io.burt.jmespath.node.{ CurrentNode, IndexNode, ProjectionNode, PropertyNode, SequenceNode }
+import io.gatling.jmespath.Expression
+import io.gatling.jmespath.node.{ CurrentNode, IndexNode, ProjectionNode, PropertyNode, SequenceNode }
 
 /**
  * Computes the [[JsonSubset]] a compiled JMESPath expression reads, when it only follows properties, non-negative indexes and list projections, eg `meta.code`,

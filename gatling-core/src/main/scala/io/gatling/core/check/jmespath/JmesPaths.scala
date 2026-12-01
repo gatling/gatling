@@ -20,11 +20,11 @@ import io.gatling.commons.validation._
 import io.gatling.core.check.jsonpath.JsonFilter
 import io.gatling.core.json.{ Json, JsonSubset }
 import io.gatling.core.util.cache.Cache
+import io.gatling.jmespath.{ Expression, RuntimeConfiguration }
+import io.gatling.jmespath.function.{ Function => JmesPathFunction, FunctionRegistry }
+import io.gatling.jmespath.jackson.JacksonRuntime
 
 import com.fasterxml.jackson.databind.JsonNode
-import io.burt.jmespath.{ Expression, RuntimeConfiguration }
-import io.burt.jmespath.function.{ Function => JmesPathFunction, FunctionRegistry }
-import io.burt.jmespath.jackson.JacksonRuntime
 
 private[gatling] object JmesPathFunctions {
   private[jmespath] var functions: Seq[JmesPathFunction] = Nil

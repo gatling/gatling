@@ -32,7 +32,7 @@ import io.gatling.http.client.Request
 
 class HttpCompileTest extends Simulation {
   registerPebbleExtensions(null: io.pebbletemplates.pebble.extension.Extension)
-  registerJmesPathFunctions(null: io.burt.jmespath.function.Function)
+  registerJmesPathFunctions(null: io.gatling.jmespath.function.Function)
 
   private val signatureCalculator: (Request, Session) => Validation[Request] = (request, session) => {
     import java.util.Base64

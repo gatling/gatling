@@ -3318,13 +3318,13 @@ public final class CoreDsl {
   }
 
   /**
-   * Register some <a href="https://github.com/burtcorp/jmespath-java#extensions">custom JMESPath
+   * Register some <a href="https://github.com/gatling/jmespath-java#extensions">custom JMESPath
    * functions</a>
    *
    * @param functions the custom functions to register
    */
   public static void registerJmesPathFunctions(
-      io.burt.jmespath.function.@NonNull Function... functions) {
+      io.gatling.jmespath.function.@NonNull Function... functions) {
     io.gatling.core.Predef.registerJmesPathFunctions(toScalaSeq(functions));
   }
 
