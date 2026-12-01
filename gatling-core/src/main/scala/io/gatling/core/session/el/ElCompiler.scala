@@ -105,6 +105,16 @@ final case class IsUndefinedPart(part: ElPart[Any], name: String) extends ElPart
     }
 }
 
+final case class DefaultPart(part: ElPart[Any], name: String, rawValue: String) extends ElPart[Any] {
+  private val defaultValue: Validation[Any] = ElLiterals.resolve(rawValue :: Nil)(0).success
+
+  def apply(session: Session): Validation[Any] =
+    part(session) match {
+      case _: Failure => defaultValue
+      case success    => success
+    }
+}
+
 final case class JsonStringify(part: ElPart[Any], name: String) extends ElPart[String] {
   def apply(session: Session): Validation[String] =
     part(session) match {
@@ -344,24 +354,16 @@ final case class RandomUtf8String(length: Int) extends ElPart[String] {
   }
 }
 
-object RandomOneOf {
+private[el] object ElLiterals {
   private val BooleanValues = Set("true", "false")
   private val IntegerRegex = """-?\d+""".r
   private val DecimalRegex = """-?\d+\.\d+""".r
-
-  // Splits and trims the raw, comma-separated argument list matched by the grammar. Doing this
-  // here (in the semantic action), rather than as a grammar rule, is what makes this parser rule
-  // match unconditionally on any "randomOneOf(...)" call (no backtracking into being parsed as a
-  // session attribute named "randomOneOf" with an index access). Consecutive, leading or trailing
-  // commas simply yield an empty-string value, resolving to the String type unless every other
-  // value happens to also be empty.
-  private[el] def parseValues(rawArgs: String): List[String] = rawArgs.split(",", -1).toList.map(_.trim)
 
   // Resolved once at EL-compile time: the target type is picked from the whole set of literal
   // values (not per-value), following, in order: boolean (only "true"/"false") > double (only
   // numbers, at least one decimal) > long (only numbers, at least one outside the int range) >
   // int (only numbers) > string (fallback).
-  private def resolve(values: List[String]): Array[Any] =
+  def resolve(values: List[String]): Array[Any] =
     if (values.forall(BooleanValues.contains)) {
       values.map(_.toBoolean).toArray
     } else if (values.forall(v => IntegerRegex.matches(v) || DecimalRegex.matches(v))) {
@@ -384,8 +386,18 @@ object RandomOneOf {
     }
 }
 
+object RandomOneOf {
+  // Splits and trims the raw, comma-separated argument list matched by the grammar. Doing this
+  // here (in the semantic action), rather than as a grammar rule, is what makes this parser rule
+  // match unconditionally on any "randomOneOf(...)" call (no backtracking into being parsed as a
+  // session attribute named "randomOneOf" with an index access). Consecutive, leading or trailing
+  // commas simply yield an empty-string value, resolving to the String type unless every other
+  // value happens to also be empty.
+  private[el] def parseValues(rawArgs: String): List[String] = rawArgs.split(",", -1).toList.map(_.trim)
+}
+
 final case class RandomOneOf(values: List[String]) extends ElPart[Any] {
-  private val resolvedValues: Array[Any] = RandomOneOf.resolve(values)
+  private val resolvedValues: Array[Any] = ElLiterals.resolve(values)
 
   def apply(session: Session): Validation[Any] =
     resolvedValues(ThreadLocalRandom.current().nextInt(resolvedValues.length)).success
@@ -404,7 +416,7 @@ object ElCompiler extends StrictLogging {
   private val NumberRegex = """\d+""".r
   private val NumberRegexWithNegative = """-?\d+""".r
   private val DecimalRegexWithNegative = """-?\d+\.\d+""".r
-  private val RandomOneOfArgsRegex = """[^#{}()]*""".r
+  private val LiteralArgsRegex = """[^#{}()]*""".r
   private val DynamicPartStart = "#{"
   private val DynamicPartStartChars = DynamicPartStart.toCharArray
 
@@ -457,6 +469,7 @@ private[el] case object AccessIsUndefined extends AccessFunction { val token: St
 private[el] case object AccessJsonStringify extends AccessFunction { val token: String = functionToken("jsonStringify") }
 private[el] case object AccessHtmlUnescape extends AccessFunction { val token: String = functionToken("htmlUnescape") }
 private[el] final case class AccessTuple(index: String, token: String) extends AccessToken
+private[el] final case class AccessDefault(rawValue: String, token: String) extends AccessToken
 
 final class ElCompiler private extends RegexParsers {
   import ElCompiler._
@@ -564,7 +577,7 @@ final class ElCompiler private extends RegexParsers {
     "randomString(" ~> NumberRegexWithNegative <~ ")" ^^ (length => RandomUtf8String(length.toInt))
 
   private def randomOneOf: Parser[ElPart[Any]] =
-    "randomOneOf(" ~> RandomOneOfArgsRegex <~ ")" ^^ (rawArgs => RandomOneOf(RandomOneOf.parseValues(rawArgs)))
+    "randomOneOf(" ~> LiteralArgsRegex <~ ")" ^^ (rawArgs => RandomOneOf(RandomOneOf.parseValues(rawArgs)))
 
   private def userId: Parser[ElPart[Any]] = "userId()" ^^ (_ => UserId)
 
@@ -574,6 +587,11 @@ final class ElCompiler private extends RegexParsers {
   private def indexAccess: Parser[AccessToken] = "(" ~> NameRegex <~ ")" ^^ (posStr => AccessIndex(posStr, s"($posStr)"))
 
   private def keyAccess: Parser[AccessToken] = "." ~> NameRegex ^^ (keyName => AccessKey(keyName, "." + keyName))
+
+  // Committed with ~! once ".default(" is matched, so that an invalid argument fails the parsing
+  // instead of silently backtracking into a map key named "default" followed by an index access.
+  private def defaultAccess: Parser[AccessToken] =
+    ".default(" ~! (LiteralArgsRegex <~ ")") ^^ { case _ ~ rawValue => AccessDefault(rawValue.trim, s".default($rawValue)") }
 
   private def tupleAccess: Parser[AccessTuple] = "._" ~> NumberRegex ^^ (indexPart => AccessTuple(indexPart, "._" + indexPart))
 
@@ -596,6 +614,7 @@ final class ElCompiler private extends RegexParsers {
               case AccessJsonStringify   => JsonStringify(currentPart, currentPartName)
               case AccessHtmlUnescape    => HtmlUnescape(currentPart, currentPartName)
               case AccessTuple(index, _) => TupleAccessPart(currentPart, currentPartName, index.toInt)
+              case AccessDefault(raw, _) => DefaultPart(currentPart, currentPartName, raw)
             }
 
           val newPartName = currentPartName + token.token
@@ -618,6 +637,7 @@ final class ElCompiler private extends RegexParsers {
       functionAccess(AccessIsUndefined) |
       functionAccess(AccessJsonStringify) |
       functionAccess(AccessHtmlUnescape) |
+      defaultAccess |
       keyAccess |
       (elExpr ^^ (_ => throw new Exception("nested attribute definition is not allowed")))
 }

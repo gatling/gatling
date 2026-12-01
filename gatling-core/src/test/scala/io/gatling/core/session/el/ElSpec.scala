@@ -612,6 +612,90 @@ class ElSpec extends AnyFlatSpecLike with Matchers with ValidationValues with Em
     expression(session).succeeded shouldBe false
   }
 
+  "'default' function in Expression" should "return the attribute value when it's defined" in {
+    val session = newSession(Map("key1" -> "value1"))
+    val expression = "#{key1.default(foo)}".el[String]
+    expression(session).succeeded shouldBe "value1"
+  }
+
+  it should "return the default value when the attribute is undefined" in {
+    val expression = "#{key1.default(foo)}".el[String]
+    expression(emptySession).succeeded shouldBe "foo"
+  }
+
+  it should "trim the default value" in {
+    val expression = "#{key1.default( foo bar )}".el[String]
+    expression(emptySession).succeeded shouldBe "foo bar"
+  }
+
+  it should "support an empty default value" in {
+    val expression = "#{key1.default()}".el[String]
+    expression(emptySession).succeeded shouldBe ""
+  }
+
+  it should "support being embedded in a larger String" in {
+    val expression = "foo#{key1.default(bar)}baz".el[String]
+    expression(emptySession).succeeded shouldBe "foobarbaz"
+  }
+
+  it should "resolve an int default value as an Int" in {
+    val expression = "#{key1.default(42)}".el[Any]
+    expression(emptySession).succeeded shouldBe 42
+  }
+
+  it should "resolve a long default value as a Long" in {
+    val expression = "#{key1.default(2147483648)}".el[Any]
+    expression(emptySession).succeeded shouldBe 2147483648L
+  }
+
+  it should "resolve a decimal default value as a Double" in {
+    val expression = "#{key1.default(2.5)}".el[Any]
+    expression(emptySession).succeeded shouldBe 2.5
+  }
+
+  it should "resolve a boolean default value as a Boolean" in {
+    val expression = "#{key1.default(true)}".el[Any]
+    expression(emptySession).succeeded shouldBe true
+  }
+
+  it should "produce a typed JSON value when chained with jsonStringify" in {
+    val expression = "#{key1.default(42).jsonStringify()}".el[String]
+    expression(emptySession).succeeded shouldBe "42"
+  }
+
+  it should "return the default value when a map key is missing" in {
+    val session = newSession(Map("map" -> Map("key1" -> "value1")))
+    val expression = "#{map.key2.default(foo)}".el[String]
+    expression(session).succeeded shouldBe "foo"
+  }
+
+  it should "return the default value when a seq index is out of range" in {
+    val session = newSession(Map("seq" -> List("value1")))
+    val expression = "#{seq(1).default(foo)}".el[String]
+    expression(session).succeeded shouldBe "foo"
+  }
+
+  it should "support being chained with other functions" in {
+    val expression = "#{key1.default().size()}".el[Int]
+    expression(emptySession).failed
+    val session = newSession(Map("key1" -> List("a", "b")))
+    "#{key1.default(foo).size()}".el[Int].apply(session).succeeded shouldBe 2
+  }
+
+  it should "still allow accessing a map key named default" in {
+    val session = newSession(Map("map" -> Map("default" -> "value1")))
+    val expression = "#{map.default}".el[String]
+    expression(session).succeeded shouldBe "value1"
+  }
+
+  it should "fail to parse when the default value contains a parenthesis" in {
+    a[ElParserException] should be thrownBy "#{key1.default(a(b))}".el[String]
+  }
+
+  it should "fail to parse when the default value contains a nested attribute" in {
+    a[ElParserException] should be thrownBy "#{key1.default(#{key2})}".el[String]
+  }
+
   it should "be handled correctly when there is a nested attribute definition with string before nested attribute" in {
     a[ElParserException] should be thrownBy "#{foo#{bar}}".el[String]
   }
