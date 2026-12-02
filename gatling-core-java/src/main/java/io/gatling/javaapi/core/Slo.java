@@ -16,10 +16,8 @@
 
 package io.gatling.javaapi.core;
 
-import static io.gatling.javaapi.core.internal.Converters.toScalaDuration;
 import static io.gatling.javaapi.core.internal.Converters.toScalaSeq;
 
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -51,24 +49,24 @@ public final class Slo {
   }
 
   /**
-   * Check the SLO in windows of this duration, in whole seconds, instead of on the whole run.
+   * Check the SLO on each minute of the run, not on the whole run. Each minute with samples must
+   * meet the condition. Gatling Enterprise only.
    *
-   * @param window the duration of a window
    * @return a new Slo
    */
-  public @NonNull Slo per(@NonNull Duration window) {
-    return new Slo(wrapped.per(toScalaDuration(window)));
+  public @NonNull Slo inEveryMinute() {
+    return new Slo(wrapped.inEveryMinute());
   }
 
   /**
-   * The percentage of the windows that must meet the condition, 100 by default. Only for an SLO
-   * with a window.
+   * Check the SLO on each minute of the run, not on the whole run. This percentage of the minutes
+   * with samples must meet the condition. Gatling Enterprise only.
    *
-   * @param percent the percentage, in ]0, 100]
+   * @param percent the percentage of the minutes, in ]0, 100]
    * @return a new Slo
    */
-  public @NonNull Slo compliance(double percent) {
-    return new Slo(wrapped.compliance(percent));
+  public @NonNull Slo inPercentOfMinutes(double percent) {
+    return new Slo(wrapped.inPercentOfMinutes(percent));
   }
 
   @Override

@@ -122,15 +122,18 @@ private[gatling] object SloMessages {
       case SloCondition.In(elements)                 => s"in ${elements.map(number).mkString("{", ", ", "}")}$unit"
     }
 
-  private def window(slo: Slo): String =
-    slo.window match {
-      case SloWindow.WholeRun       => ""
-      case SloWindow.Fixed(seconds) => s", per $seconds s in ${number(slo.compliance)} % of the windows"
+  private def period(slo: Slo): String =
+    slo.period match {
+      case SloPeriod.WholeRun                                  => ""
+      case SloPeriod.EveryMinute if slo.requiredPercent == 100 => " in every minute"
+      case SloPeriod.EveryMinute                               => s" in ${number(slo.requiredPercent)} % of the minutes"
+      case SloPeriod.EverySecond if slo.requiredPercent == 100 => " in every second"
+      case SloPeriod.EverySecond                               => s" in ${number(slo.requiredPercent)} % of the seconds"
     }
 
   /** The SLO in a few words, for example `all requests: error ratio < 1 %`. */
   def describe(slo: Slo): String =
-    s"${scope(slo.scope)}: ${measure(slo.measure)} ${condition(slo.condition, unit(slo.measure))}${window(slo)}"
+    s"${scope(slo.scope)}: ${measure(slo.measure)} ${condition(slo.condition, unit(slo.measure))}${period(slo)}"
 
   /** The actual value of a single scope, or the number of failing paths of a `forEach` scope. */
   def detail(result: SloResult): String =

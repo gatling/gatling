@@ -42,19 +42,25 @@ class SloMessagesSpec extends AnyFlatSpecLike with Matchers {
     lines should have size (1 + SloMessages.MaxListedPaths + 1)
   }
 
-  it should "describe a windowed Enterprise only SLO as not evaluated, without failing the run" in {
+  it should "describe an Enterprise only SLO on each minute as not evaluated, without failing the run" in {
     val groupDuration = Slo(
       SloScope.Group(List("Checkout")),
       SloMeasure.Duration(SloStat.Percentile(75)),
       SloCondition.Lt(2500),
-      SloWindow.Fixed(60),
+      SloPeriod.EveryMinute,
       90,
       SloSeverity.Fail
     )
     val result = SloResult.NotEvaluated(groupDuration)
     SloMessages.consoleLines(result) shouldBe
-      List("[N/A] group Checkout: p75 duration < 2500 ms, per 60 s in 90 % of the windows (evaluated by Gatling Enterprise only)")
+      List("[N/A] group Checkout: p75 duration < 2500 ms in 90 % of the minutes (evaluated by Gatling Enterprise only)")
     SloMessages.failsRun(result) shouldBe false
+  }
+
+  it should "describe the period of an SLO" in {
+    SloMessages.describe(ErrorRatio.copy(period = SloPeriod.EveryMinute)) shouldBe "all requests: error ratio < 1 % in every minute"
+    SloMessages.describe(ErrorRatio.copy(period = SloPeriod.EverySecond, requiredPercent = 99.5)) shouldBe
+      "all requests: error ratio < 1 % in 99.50 % of the seconds"
   }
 
   it should "only warn for a breached SLO with the warn severity" in {

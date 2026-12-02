@@ -84,7 +84,8 @@ private[gatling] object SloCode {
       scope <- writer.scope(slo.scope)
       measure <- writer.measure(slo.measure)
       _ <- writer.checkSeverity(slo.severity)
-    } yield scope + measure + writer.condition(slo.condition) + writer.window(slo.window) + writer.compliance(slo)
+      period <- writer.period(slo)
+    } yield scope + measure + writer.condition(slo.condition) + period
   }
 
   private final class Writer(syntax: Syntax) {
@@ -182,18 +183,14 @@ private[gatling] object SloCode {
           }
       }
 
-    def window(window: SloWindow): String =
-      window match {
-        case SloWindow.WholeRun       => ""
-        case SloWindow.Fixed(seconds) =>
-          syntax match {
-            case Syntax.Scala => call("per", s"$seconds.seconds")
-            case _            => call("per", s"Duration.ofSeconds($seconds)")
-          }
+    def period(slo: Slo): Either[String, String] =
+      slo.period match {
+        case SloPeriod.WholeRun                                  => Right("")
+        case SloPeriod.EveryMinute if slo.requiredPercent == 100 => Right(call("inEveryMinute"))
+        case SloPeriod.EveryMinute                               => Right(call("inPercentOfMinutes", number(slo.requiredPercent)))
+        // Only Gatling Enterprise checks an SLO on each second, for the UI SLOs of a test with the previous SLO behavior.
+        case SloPeriod.EverySecond => Left("the DSL has no SLO on each second")
       }
-
-    def compliance(slo: Slo): String =
-      if (slo.compliance == 100) "" else call("compliance", number(slo.compliance))
 
     // An SLO written in code fails the run when it is not met. Only Gatling Enterprise sets the severity warn, on the SLOs of a test.
     def checkSeverity(severity: SloSeverity): Either[String, Unit] =

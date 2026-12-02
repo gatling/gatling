@@ -16,8 +16,6 @@
 
 package io.gatling.core.slo
 
-import scala.concurrent.duration.FiniteDuration
-
 import io.gatling.shared.model.{ slo => model }
 
 /**
@@ -27,14 +25,20 @@ import io.gatling.shared.model.{ slo => model }
  */
 final class Slo private[gatling] (private[gatling] val definition: model.Slo) {
 
-  /** Checks the SLO in windows of this duration, in whole seconds, instead of on the whole run. */
-  def per(window: FiniteDuration): Slo = {
-    require(window.toMillis % 1000 == 0, s"SLO window must be a whole number of seconds, got $window")
-    new Slo(definition.copy(window = model.SloWindow.Fixed(window.toSeconds.toInt)))
-  }
+  /**
+   * Checks the SLO on each minute of the run, not on the whole run. Each minute with samples must meet the condition. Gatling Enterprise only.
+   */
+  def inEveryMinute: Slo = inPercentOfMinutes(100)
 
-  /** The percentage of the windows that must meet the condition, 100 by default. Only for an SLO with a window. */
-  def compliance(percent: Double): Slo = new Slo(definition.copy(compliance = percent))
+  /**
+   * Checks the SLO on each minute of the run, not on the whole run. This percentage of the minutes with samples must meet the condition. Gatling Enterprise
+   * only.
+   *
+   * @param percent
+   *   the percentage of the minutes, in ]0, 100]
+   */
+  def inPercentOfMinutes(percent: Double): Slo =
+    new Slo(definition.copy(period = model.SloPeriod.EveryMinute, requiredPercent = percent))
 
   override def toString: String = definition.toString
 }

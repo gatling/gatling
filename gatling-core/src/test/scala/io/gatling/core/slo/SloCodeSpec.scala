@@ -16,8 +16,6 @@
 
 package io.gatling.core.slo
 
-import scala.concurrent.duration._
-
 import io.gatling.commons.stats.assertion._
 import io.gatling.core.slo.SloCode.Syntax
 import io.gatling.shared.model.{ slo => model }
@@ -40,8 +38,9 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
     Slo.requests.errorCount.in(0, 1) -> """Slo.requests.errorCount.in(0, 1)""",
     Slo.requests.throughput.gt(0.5) -> """Slo.requests.throughput.gt(0.5)""",
     Slo.group("Checkout").duration.mean.lt(3000) -> """Slo.group("Checkout").duration.mean.lt(3000)""",
-    Slo.requests.responseTime.percentile(75).lt(2500).per(60.seconds).compliance(90) ->
-      """Slo.requests.responseTime.percentile(75).lt(2500).per(60.seconds).compliance(90)"""
+    Slo.requests.responseTime.percentile(75).lt(2500).inEveryMinute -> """Slo.requests.responseTime.percentile(75).lt(2500).inEveryMinute""",
+    Slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90) ->
+      """Slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90)"""
   )
 
   "SloCode" should "not write an SLO that only warns, which the DSL cannot build" in {
@@ -60,14 +59,18 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
       Right("""Slo.request("Checkout", "Login").responseTime().percentile(95).lt(500)""")
     SloCode.render(Slo.group("Checkout").errorRatio.between(1, 5, inclusive = false).definition, Syntax.Java) shouldBe
       Right("""Slo.group("Checkout").errorRatio().between(1, 5, false)""")
-    SloCode.render(Slo.requests.responseTime.max.is(2500).per(10.seconds).definition, Syntax.Java) shouldBe
-      Right("""Slo.requests().responseTime().max().is(2500).per(Duration.ofSeconds(10))""")
+    SloCode.render(Slo.requests.responseTime.max.is(2500).inEveryMinute.definition, Syntax.Java) shouldBe
+      Right("""Slo.requests().responseTime().max().is(2500).inEveryMinute()""")
+    SloCode.render(Slo.requests.errorRatio.lt(1).inPercentOfMinutes(99.5).definition, Syntax.Java) shouldBe
+      Right("""Slo.requests().errorRatio().lt(1).inPercentOfMinutes(99.5)""")
   }
 
   it should "write the Kotlin code that builds an SLO, with Double literals and no keyword" in {
     SloCode.render(Slo.requests.errorCount.is(0).definition, Syntax.Kotlin) shouldBe Right("""Slo.requests().errorCount().shouldBe(0.0)""")
     SloCode.render(Slo.request("$price").count.in(1, 2.5).definition, Syntax.Kotlin) shouldBe
       Right("""Slo.request("\$price").count().within(1.0, 2.5)""")
+    SloCode.render(Slo.requests.errorCount.is(0).inPercentOfMinutes(95).definition, Syntax.Kotlin) shouldBe
+      Right("""Slo.requests().errorCount().shouldBe(0.0).inPercentOfMinutes(95.0)""")
   }
 
   it should "escape the strings" in {
@@ -88,6 +91,8 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
     ) shouldBe a[
       Left[_, _]
     ]
+    SloCode.render(Slo.requests.errorRatio.lt(1).definition.copy(period = model.SloPeriod.EverySecond), Syntax.Scala) shouldBe
+      Left("the DSL has no SLO on each second")
   }
 
   it should "replace assertions with the SLOs that give the same results, with the paths of the run" in {
