@@ -20,15 +20,27 @@ import java.{ util => ju }
 
 import scala.jdk.CollectionConverters._
 
-import io.gatling.core.action.{ Action, Feed, FeedActor, FeedMessage, PerUserFeed }
+import io.gatling.core.action.{ Action, Feed, FeedActor, FeedMessage, InMemoryFeed, PerUserFeed }
 import io.gatling.core.actor.ActorRef
-import io.gatling.core.feeder.{ FeederBuilder, NamedFeederBuilder, Record, SourceFeederBuilder }
+import io.gatling.core.feeder.{ FeederBuilder, InMemoryFeeder, NamedFeederBuilder, Record, SourceFeederBuilder }
 import io.gatling.core.session.Expression
 import io.gatling.core.structure.ScenarioContext
 import io.gatling.core.util.NameGen
 
 private[core] object FeedBuilder {
-  private val Instances = new ju.HashMap[Long, ActorRef[FeedMessage]].asScala
+
+  /**
+   * A feeder shared by all the virtual users, built once per feeder and shared by all the Actions built from it.
+   */
+  private sealed trait SharedFeeder
+  private object SharedFeeder {
+    // thread-safe, polled directly by the virtual users
+    final class InMemory(val feeder: InMemoryFeeder, val name: String) extends SharedFeeder
+    // not thread-safe, eg batched or user provided Iterator, hence wrapped in an Actor
+    final class Actor(val ref: ActorRef[FeedMessage]) extends SharedFeeder
+  }
+
+  private val Instances = new ju.HashMap[Long, SharedFeeder].asScala
   // records of the perUser feeders, loaded once per feeder and shared by all the Actions built from it
   private val PerUserRecords = new ju.HashMap[Long, Array[Record[Any]]].asScala
 }
@@ -41,7 +53,7 @@ private[core] final class FeedBuilder(
     callSiteHint: String
 ) extends ActionBuilder
     with NameGen {
-  private def newFeedActor(ctx: ScenarioContext): ActorRef[FeedMessage] = {
+  private def newSharedFeeder(ctx: ScenarioContext): FeedBuilder.SharedFeeder = {
     val feederName = feederBuilder match {
       case namedFeederBuilder: NamedFeederBuilder => Some(namedFeederBuilder.name)
       case _                                      => None
@@ -58,12 +70,18 @@ private[core] final class FeedBuilder(
       }
 
     feeder match {
-      case closeable: AutoCloseable => ctx.coreComponents.actorSystem.registerOnTermination(closeable.close())
-      case _                        =>
-    }
+      case inMemory: InMemoryFeeder =>
+        new FeedBuilder.SharedFeeder.InMemory(inMemory, feederName.getOrElse(genName("feed")))
 
-    val props = FeedActor.actor(feeder, genName("feed"), feederName, generateJavaCollection, ctx.coreComponents.controller, callSiteHint)
-    ctx.coreComponents.actorSystem.actorOf(props)
+      case _ =>
+        feeder match {
+          case closeable: AutoCloseable => ctx.coreComponents.actorSystem.registerOnTermination(closeable.close())
+          case _                        =>
+        }
+
+        val props = FeedActor.actor(feeder, genName("feed"), feederName, generateJavaCollection, ctx.coreComponents.controller, callSiteHint)
+        new FeedBuilder.SharedFeeder.Actor(ctx.coreComponents.actorSystem.actorOf(props))
+    }
   }
 
   private def loadPerUserRecords(sourceFeederBuilder: SourceFeederBuilder[_]): Array[Record[Any]] =
@@ -95,7 +113,21 @@ private[core] final class FeedBuilder(
         )
 
       case _ =>
-        val feedActor = FeedBuilder.Instances.getOrElseUpdate(feederBuilderKey, newFeedActor(ctx))
-        new Feed(feedActor, number, ctx.coreComponents.statsEngine, ctx.coreComponents.clock, next)
+        FeedBuilder.Instances.getOrElseUpdate(feederBuilderKey, newSharedFeeder(ctx)) match {
+          case inMemory: FeedBuilder.SharedFeeder.InMemory =>
+            new InMemoryFeed(
+              inMemory.feeder,
+              inMemory.name,
+              number,
+              generateJavaCollection,
+              callSiteHint,
+              ctx.coreComponents.controller,
+              ctx.coreComponents.statsEngine,
+              ctx.coreComponents.clock,
+              next
+            )
+          case actor: FeedBuilder.SharedFeeder.Actor =>
+            new Feed(actor.ref, number, ctx.coreComponents.statsEngine, ctx.coreComponents.clock, next)
+        }
     }
 }

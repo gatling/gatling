@@ -25,7 +25,8 @@ import io.gatling.core.feeder.{ Feeder, Record }
 import io.gatling.core.session.Session
 
 private[core] object FeedActor {
-  private val EmptyFeederFailure = "feeder is now empty".failure
+  val EmptyFeederMessage: String = "feeder is now empty"
+  private val EmptyFeederFailure = EmptyFeederMessage.failure
 
   def actor[T](
       feeder: Feeder[T],
