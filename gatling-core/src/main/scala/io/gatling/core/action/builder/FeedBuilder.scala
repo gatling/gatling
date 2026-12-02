@@ -80,7 +80,7 @@ private[core] final class FeedBuilder(
     feederBuilder match {
       case sourceFeederBuilder: SourceFeederBuilder[_] if sourceFeederBuilder.options.perUser =>
         val records = FeedBuilder.PerUserRecords.getOrElseUpdate(feederBuilderKey, loadPerUserRecords(sourceFeederBuilder))
-        new PerUserFeed(
+        PerUserFeed(
           sourceFeederBuilder.name,
           records,
           sourceFeederBuilder.options.strategy,

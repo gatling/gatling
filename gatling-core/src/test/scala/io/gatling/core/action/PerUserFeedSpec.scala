@@ -40,7 +40,7 @@ class PerUserFeedSpec extends ActorSpec with EmptySession {
       number: Option[Expression[Int]],
       generateJavaCollection: Boolean
   ): PerUserFeed =
-    new PerUserFeed(
+    PerUserFeed(
       "feeder",
       Records,
       strategy,
