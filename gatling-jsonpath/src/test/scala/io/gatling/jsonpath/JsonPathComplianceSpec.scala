@@ -54,9 +54,6 @@ object JsonPathComplianceSpec {
 
     // leniencies: selectors the RFC considers invalid but that we can make sense of
 
-    /** Whitespace is allowed around the selector and after `.` and `..`. */
-    case object Whitespace extends Deviation(Outcome.AcceptedInvalid)
-
     /** Names in the dot notation can start with a digit or contain a hyphen. */
     case object DotNotationNames extends Deviation(Outcome.AcceptedInvalid)
   }
@@ -76,18 +73,6 @@ object JsonPathComplianceSpec {
     Deviation.DescendantOrder -> Seq(
       "basic, descendant segment, wildcard selector, nested arrays",
       "basic, descendant segment, wildcard selector, nested objects",
-    ),
-    Deviation.Whitespace -> Seq(
-      "basic, no leading whitespace",
-      "basic, no trailing whitespace",
-      "whitespace, selectors, newline between dot and name",
-      "whitespace, selectors, newline between recursive descent and name",
-      "whitespace, selectors, return between dot and name",
-      "whitespace, selectors, return between recursive descent and name",
-      "whitespace, selectors, space between dot and name",
-      "whitespace, selectors, space between recursive descent and name",
-      "whitespace, selectors, tab between dot and name",
-      "whitespace, selectors, tab between recursive descent and name",
     ),
     Deviation.DotNotationNames -> Seq(
       "basic, name shorthand, hyphen",

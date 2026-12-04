@@ -976,6 +976,30 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$[?@.a,?@.b]", parseJson("""[{"a": 1}, {"b": 2}]""")) should findOrderedElements(parseJson("""{"a": 1}"""), parseJson("""{"b": 2}"""))
   }
 
+  "Whitespace" should "be rejected at the beginning and at the end of the expression" in {
+    val error = Left(JPError("Whitespace isn't allowed at the beginning or at the end of JsonPath expressions"))
+    JsonPath.compile(" $.a") shouldBe error
+    JsonPath.compile("$.a ") shouldBe error
+    JsonPath.compile("$.a\n") shouldBe error
+    JsonPath.compile("\t$") shouldBe error
+  }
+
+  it should "be rejected after . and .." in {
+    JsonPath.compile("$. a") shouldBe Left(JPError("Whitespace isn't allowed after `.`"))
+    JsonPath.compile("$.\na") shouldBe Left(JPError("Whitespace isn't allowed after `.`"))
+    JsonPath.compile("$.. a") shouldBe Left(JPError("Whitespace isn't allowed after `..`"))
+    JsonPath.compile("$.. ['a']") shouldBe Left(JPError("Whitespace isn't allowed after `..`"))
+    JsonPath.compile("$.. [?@.a]") shouldBe Left(JPError("Whitespace isn't allowed after `..`"))
+    JsonPath.compile("$[?@. a]") shouldBe Left(JPError("Whitespace isn't allowed after `.`"))
+  }
+
+  it should "be allowed between segments and inside brackets" in {
+    val json = parseJson("""{"a": {"b": [1, 2]}}""")
+    JsonPath.query("$ .a \t['b'] [ 0 , 1 ]", json) should findOrderedElements(int(1), int(2))
+    JsonPath.query("$..b ..[ 0 ]", json) should findOrderedElements(int(1))
+    JsonPath.query("$.a[?( @.b [0] == 1 )]", json) should findOrderedElements(parseJson("""{"b": [1, 2]}"""))
+  }
+
   it should "still accept names starting with @ or $" in {
     val json = parseJson("""{"@type": "Person", "$ref": "#/a"}""")
     JsonPath.query("$.@type", json) should findOrderedElements(text("Person"))

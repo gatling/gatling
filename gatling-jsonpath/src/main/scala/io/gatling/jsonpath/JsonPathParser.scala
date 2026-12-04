@@ -328,13 +328,23 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
     logicalAndExpression ~ rep("||" ~> logicalAndExpression) ^^ { case head ~ tail => tail.foldLeft(head)(BooleanFilter(OrOperator, _, _)) }
 
   private def recursiveSubscriptFilter: Parser[RecursiveFilterToken] =
-    (("..*" | "..") ~> subscriptFilter) ^^ RecursiveFilterToken
+    (("..*" | doubleDot) ~> subscriptFilter) ^^ RecursiveFilterToken
 
   // the parentheses around the expression, as in `[?(@.a)]`, are optional, as in `[?@.a]`
   private[jsonpath] def subscriptFilter: Parser[FilterToken] =
     "[" ~> "?" ~> logicalOrExpression <~ "]"
 
   /// child accessors parsers ///////////////////////////////////////////////
+
+  // RFC 9535 §2.5: whitespace is allowed between segments, eg `$ .a`, but not after `.` and `..`, eg `$. a`
+  private def noWhitespaceAfter(token: String): Parser[Unit] =
+    Parser { in =>
+      if (!in.atEnd && Character.isWhitespace(in.first)) Error(s"Whitespace isn't allowed after `$token`", in) else Success((), in)
+    }
+
+  private def dot: Parser[String] = "." <~ noWhitespaceAfter(".")
+
+  private def doubleDot: Parser[String] = ".." <~ noWhitespaceAfter("..")
 
   private def quotedNames: Parser[List[String]] = "[" ~> rep1sep(quotedValue, ",") <~ "]"
 
@@ -345,13 +355,13 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
     }
 
   private[jsonpath] def dotField: Parser[FieldAccessor] =
-    "." ~> field ^^ Field
+    dot ~> field ^^ Field
 
   private def recursiveField: Parser[FieldAccessor] =
-    ".." ~> field ^^ RecursiveField
+    doubleDot ~> field ^^ RecursiveField
 
   private def recursiveSubscript: Parser[PathToken] =
-    ".." ~> (
+    doubleDot ~> (
       ("[" ~ "*" ~ "]") ^^^ RecursiveAnyField
         | quotedNames ^^ {
           case name :: Nil => RecursiveField(name)
@@ -376,7 +386,7 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   private def union: Parser[Union] = unionSelectors ^^ Union
 
   private def recursiveUnion: Parser[RecursiveUnion] =
-    ".." ~> unionSelectors >> { selectors =>
+    doubleDot ~> unionSelectors >> { selectors =>
       if (selectors.exists(_.isInstanceOf[FilterToken])) {
         err("Filters can't be mixed with other selectors after `..`")
       } else {
@@ -415,8 +425,14 @@ private[jsonpath] final class JsonPathParser {
 
   private[jsonpath] def parse(jsonpath: String): JsonPathParser.ParseResult[List[PathToken]] = JsonPathParser.parse(query, jsonpath)
 
-  def compile(jsonpath: String): Either[JPError, JsonPath] = parse(jsonpath) match {
-    case JsonPathParser.Success(q, _) => Right(new JsonPath(q))
-    case ns: JsonPathParser.NoSuccess => Left(JPError(ns.msg))
-  }
+  // RFC 9535 §2.1.1: no whitespace is allowed at the beginning or at the end of the expression
+  def compile(jsonpath: String): Either[JPError, JsonPath] =
+    if (jsonpath.nonEmpty && (Character.isWhitespace(jsonpath.head) || Character.isWhitespace(jsonpath.last))) {
+      Left(JPError("Whitespace isn't allowed at the beginning or at the end of JsonPath expressions"))
+    } else {
+      parse(jsonpath) match {
+        case JsonPathParser.Success(q, _) => Right(new JsonPath(q))
+        case ns: JsonPathParser.NoSuccess => Left(JPError(ns.msg))
+      }
+    }
 }
