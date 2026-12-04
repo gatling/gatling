@@ -101,7 +101,7 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   // quotes included, so that the whitespace at the beginning of the content isn't skipped
   private val SingleQuotedValueRegex = """'(?:[^'\\]|\\.)*'""".r
   private val DoubleQuotedValueRegex = """"(?:[^"\\]|\\.)*"""".r
-  private val NumberValueRegex = """-?\d+(\.\d*)?""".r
+  private val NumberValueRegex = """-?\d+(\.\d*)?([eE][+-]?\d+)?""".r
 
   /// general purpose parsers ///////////////////////////////////////////////
 
@@ -161,7 +161,7 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   /// filters parsers ///////////////////////////////////////////////////////
 
   private def numberValue: Parser[FilterDirectValue] = NumberValueRegex ^^ { s =>
-    if (s.indexOf('.') != -1) FilterDirectValue.double(s.toDouble)
+    if (s.exists(c => c == '.' || c == 'e' || c == 'E')) FilterDirectValue.double(s.toDouble)
     else s.toLongOption.fold(FilterDirectValue.bigInteger(BigInt(s)))(FilterDirectValue.long)
   }
 

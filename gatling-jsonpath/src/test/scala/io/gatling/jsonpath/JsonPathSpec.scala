@@ -1197,6 +1197,17 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.compile("$[?()]") shouldBe Symbol("left")
   }
 
+  "Number literals" should "support exponents" in {
+    val json = parseJson("""[{"a": 100}, {"a": 0.15}, {"a": -100}, {"a": 30000000000}]""")
+    JsonPath.query("$[?(@.a == 1e2)]", json) should findOrderedElements(parseJson("""{"a": 100}"""))
+    JsonPath.query("$[?(@.a == 1E2)]", json) should findOrderedElements(parseJson("""{"a": 100}"""))
+    JsonPath.query("$[?(@.a == 1e+2)]", json) should findOrderedElements(parseJson("""{"a": 100}"""))
+    JsonPath.query("$[?(@.a == 1.5e-1)]", json) should findOrderedElements(parseJson("""{"a": 0.15}"""))
+    JsonPath.query("$[?(@.a == -1e2)]", json) should findOrderedElements(parseJson("""{"a": -100}"""))
+    JsonPath.query("$[?(@.a > 2e10)]", json) should findOrderedElements(parseJson("""{"a": 30000000000}"""))
+    JsonPath.query("$[?(1e2 == @.a)]", json) should findOrderedElements(parseJson("""{"a": 100}"""))
+  }
+
   "`null` elements" should "be correctly handled" in {
     //    val fooNull = parseJson("""{"foo":null}""")
     //    JsonPath.query("$.foo", fooNull) should findElements(NullNode.instance)
