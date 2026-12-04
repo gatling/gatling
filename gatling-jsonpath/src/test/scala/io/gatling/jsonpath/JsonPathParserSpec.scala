@@ -24,10 +24,25 @@ import org.scalatest.matchers.{ MatchResult, Matcher }
 import org.scalatest.matchers.should.Matchers
 
 class JsonPathParserSpec extends AnyFlatSpec with Matchers with ParsingMatchers {
-  "Fast string replacement" should "work as expected" in {
-    fastReplaceAll("foo", "f", "b") shouldBe "boo"
-    fastReplaceAll("foobarqix", "bar", "B") shouldBe "fooBqix"
-    fastReplaceAll("foo-foo-foo-bar-foo", "foo", "f") shouldBe "f-f-f-bar-f"
+  "Escape sequences" should "be decoded" in {
+    unescape("foo", '\'') shouldBe Right("foo")
+    unescape("""a\b\f\n\r\t\/\\z""", '\'') shouldBe Right("a\b\f\n\r\t/\\z")
+    unescape("""I\'m""", '\'') shouldBe Right("I'm")
+    unescape("""say \"hi\"""", '"') shouldBe Right("say \"hi\"")
+    unescape("\\u0041\\u00e9", '\'') shouldBe Right("Aé")
+    unescape("\\uD83D\\uDE00", '\'') shouldBe Right("\uD83D\uDE00")
+  }
+
+  they should "be rejected when invalid" in {
+    unescape("""\"""", '\'') shouldBe a[Left[_, _]]
+    unescape("""\'""", '"') shouldBe a[Left[_, _]]
+    unescape("""\x""", '\'') shouldBe Left("Invalid escape sequence \\x")
+    unescape("\\u004", '\'') shouldBe Left("Invalid escape sequence \\u004: \\u must be followed by 4 hexadecimal digits")
+    unescape("\\u+041", '\'') shouldBe a[Left[_, _]]
+    unescape("\\uD83D", '\'') shouldBe a[Left[_, _]]
+    unescape("\\uD83Dx", '\'') shouldBe a[Left[_, _]]
+    unescape("\\uDE00", '\'') shouldBe Left("Invalid escape sequence \\uDE00: a low surrogate must follow a high surrogate")
+    unescape("""\""", '\'') shouldBe a[Left[_, _]]
   }
 
   "Field parsing" should "work with standard names" in {

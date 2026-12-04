@@ -16,6 +16,7 @@
 
 package io.gatling.jsonpath
 
+import scala.annotation.tailrec
 import scala.util.parsing.combinator.RegexParsers
 
 import io.gatling.jsonpath.AST._
@@ -27,22 +28,72 @@ import io.gatling.shared.util.StringBuilderPool
 private[jsonpath] object JsonPathParser extends RegexParsers {
   private val stringBuilderPool = new StringBuilderPool
 
-  private[jsonpath] def fastReplaceAll(text: String, replaced: String, replacement: String): String = {
-    var end = text.indexOf(replaced)
-    if (end == -1) {
-      text
+  private def hexChar(text: String, start: Int): Option[Char] =
+    if (start + 4 <= text.length && (start until start + 4).forall(i => Character.digit(text.charAt(i), 16) != -1)) {
+      Some(Integer.parseInt(text.substring(start, start + 4), 16).toChar)
     } else {
-      var start = 0
-      val replacedLength = replaced.length
-      val buf = stringBuilderPool.get()
-      while (end != -1) {
-        buf.append(text, start, end).append(replacement)
-        start = end + replacedLength
-        end = text.indexOf(replaced, start)
-      }
-      buf.append(text, start, text.length).toString
+      None
     }
-  }
+
+  /**
+   * Decode the escape sequences of the content of a quoted string, as defined by RFC 9535 §2.3.1.1: `\b`, `\f`, `\n`, `\r`, `\t`, `\/`, `\\`, `\uXXXX`
+   * (surrogate pairs being 2 consecutive `\uXXXX`) and the escaped quote.
+   *
+   * @param text
+   *   the content of the quoted string, without the quotes
+   * @param quote
+   *   the quote character, the only one that can be escaped on top of the others
+   * @return
+   *   the decoded content, or an error message if an escape sequence is invalid
+   */
+  private[jsonpath] def unescape(text: String, quote: Char): Either[String, String] =
+    if (text.indexOf('\\') == -1) {
+      Right(text)
+    } else {
+      val sb = stringBuilderPool.get()
+
+      @tailrec
+      def loop(i: Int): Either[String, String] =
+        if (i == text.length) {
+          Right(sb.toString)
+        } else if (text.charAt(i) != '\\') {
+          sb.append(text.charAt(i))
+          loop(i + 1)
+        } else if (i + 1 == text.length) {
+          Left("Invalid escape sequence at the end of a string")
+        } else {
+          text.charAt(i + 1) match {
+            case 'b'             => sb.append('\b'); loop(i + 2)
+            case 'f'             => sb.append('\f'); loop(i + 2)
+            case 'n'             => sb.append('\n'); loop(i + 2)
+            case 'r'             => sb.append('\r'); loop(i + 2)
+            case 't'             => sb.append('\t'); loop(i + 2)
+            case '/'             => sb.append('/'); loop(i + 2)
+            case '\\'            => sb.append('\\'); loop(i + 2)
+            case c if c == quote => sb.append(quote); loop(i + 2)
+            case 'u'             =>
+              hexChar(text, i + 2) match {
+                case Some(high) if Character.isHighSurrogate(high) =>
+                  val low = if (text.startsWith("\\u", i + 6)) hexChar(text, i + 8) else None
+                  low match {
+                    case Some(l) if Character.isLowSurrogate(l) =>
+                      sb.append(high).append(l)
+                      loop(i + 12)
+                    case _ => Left(s"Invalid escape sequence ${text.substring(i, i + 6)}: a high surrogate must be followed by a low surrogate")
+                  }
+                case Some(low) if Character.isLowSurrogate(low) =>
+                  Left(s"Invalid escape sequence ${text.substring(i, i + 6)}: a low surrogate must follow a high surrogate")
+                case Some(c) =>
+                  sb.append(c)
+                  loop(i + 6)
+                case _ => Left(s"Invalid escape sequence ${text.substring(i, math.min(i + 6, text.length))}: \\u must be followed by 4 hexadecimal digits")
+              }
+            case c => Left(s"Invalid escape sequence \\$c")
+          }
+        }
+
+      loop(0)
+    }
 
   private val NumberRegex = """-?\d+""".r
   private val FieldRegex = """[^*.\[\]()=!<>\s]+""".r
@@ -57,9 +108,15 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   private def field: Parser[String] = FieldRegex
 
-  private def unquote(s: String) = s.substring(1, s.length - 1)
-  private def singleQuotedValue = SingleQuotedValueRegex ^^ (s => fastReplaceAll(unquote(s), "\\'", "'"))
-  private def doubleQuotedValue = DoubleQuotedValueRegex ^^ (s => fastReplaceAll(unquote(s), "\\\"", "\""))
+  private def unquote(regex: Parser[String], quote: Char): Parser[String] =
+    regex >> { s =>
+      unescape(s.substring(1, s.length - 1), quote) match {
+        case Right(value) => success(value)
+        case Left(error)  => err(error)
+      }
+    }
+  private def singleQuotedValue = unquote(SingleQuotedValueRegex, '\'')
+  private def doubleQuotedValue = unquote(DoubleQuotedValueRegex, '"')
   private def quotedValue: Parser[String] = singleQuotedValue | doubleQuotedValue
 
   /// array parsers /////////////////////////////////////////////////////////

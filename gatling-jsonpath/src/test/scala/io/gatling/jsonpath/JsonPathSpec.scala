@@ -931,6 +931,24 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$[?(@.a == \"  \")]", parseJson("""[{"a": "  "}, {"a": ""}]""")) should findOrderedElements(parseJson("""{"a": "  "}"""))
   }
 
+  "Quoted strings" should "decode escape sequences" in {
+    val json = parseJson("""{"a\\b": 1, "A": 2, "a\nb": 3, "a'b\"c": 4}""")
+    JsonPath.query("""$['a\\b']""", json) should findOrderedElements(int(1))
+    JsonPath.query("$['\\u0041']", json) should findOrderedElements(int(2))
+    JsonPath.query("""$["a\nb"]""", json) should findOrderedElements(int(3))
+    JsonPath.query("""$['a\'b"c']""", json) should findOrderedElements(int(4))
+    JsonPath.query("""$["a'b\"c"]""", json) should findOrderedElements(int(4))
+    JsonPath.query("""$[?(@.a == "x\ny")]""", parseJson("""[{"a": "x\ny"}, {"a": "x\\ny"}]""")) should findOrderedElements(
+      parseJson("""{"a": "x\ny"}""")
+    )
+  }
+
+  they should "reject invalid escape sequences" in {
+    JsonPath.compile("""$['\x']""") shouldBe Left(JPError("Invalid escape sequence \\x"))
+    JsonPath.compile("""$[?(@.a == "\x")]""") shouldBe Left(JPError("Invalid escape sequence \\x"))
+    JsonPath.query("$[?(@.a == '\\u12')]", goessnerJson) shouldBe Symbol("left")
+  }
+
   "Multi-fields accessors" should "be interpreted correctly" in {
     val json = parseJson("""{"menu":{"year":2013,"file":"open","options":[{"bold":true},{"font":"helvetica"},{"size":3}]}}""")
     JsonPath.query("$.menu['file','year']", json) should findElements(text("open"), int(2013))
