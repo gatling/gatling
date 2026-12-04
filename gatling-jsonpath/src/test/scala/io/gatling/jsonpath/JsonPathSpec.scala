@@ -1009,6 +1009,23 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.compile("$[99999999999999999999]") shouldBe Symbol("left")
   }
 
+  "Number literals" should "reject leading zeros and dots without digits after them" in {
+    JsonPath.compile("$[?@.a == 01]") shouldBe Left(JPError("Number 01 is invalid, numbers can't have leading zeros, and must have digits after the dot"))
+    JsonPath.compile("$[?@.a == 00]") shouldBe Symbol("left")
+    JsonPath.compile("$[?@.a == -01.5]") shouldBe Symbol("left")
+    JsonPath.compile("$[?@.a == 1.]") shouldBe Symbol("left")
+    JsonPath.compile("$[?@.a == 1.e1]") shouldBe Symbol("left")
+    JsonPath.compile("$[?1. == @.a]") shouldBe Symbol("left")
+  }
+
+  they should "accept -0, fractions and exponents" in {
+    val json = parseJson("""[{"a": 0}, {"a": 0.5}, {"a": 100}]""")
+    JsonPath.query("$[?@.a == -0]", json) should findOrderedElements(parseJson("""{"a": 0}"""))
+    JsonPath.query("$[?@.a == 0.50]", json) should findOrderedElements(parseJson("""{"a": 0.5}"""))
+    JsonPath.query("$[?@.a == 1e2]", json) should findOrderedElements(parseJson("""{"a": 100}"""))
+    JsonPath.query("$[?@.a == 1.0E+2]", json) should findOrderedElements(parseJson("""{"a": 100}"""))
+  }
+
   "Indexes and slice bounds" should "reject leading zeros and -0" in {
     JsonPath.compile("$[01]") shouldBe Left(JPError("Integer 01 is invalid, integers can't have leading zeros or be -0"))
     JsonPath.compile("$[-0]") shouldBe Left(JPError("Integer -0 is invalid, integers can't have leading zeros or be -0"))

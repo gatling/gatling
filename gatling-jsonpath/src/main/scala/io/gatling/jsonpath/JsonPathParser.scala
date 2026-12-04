@@ -104,6 +104,8 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   private val SingleQuotedValueRegex = """'(?:[^'\\]|\\.)*'""".r
   private val DoubleQuotedValueRegex = """"(?:[^"\\]|\\.)*"""".r
   private val NumberValueRegex = """-?\d+(\.\d*)?([eE][+-]?\d+)?""".r
+  // RFC 9535 §2.3.5.1: no leading zeros, but -0 is allowed, and at least one digit after the dot
+  private val StrictNumberValueRegex = """-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?""".r
 
   /// general purpose parsers ///////////////////////////////////////////////
 
@@ -166,9 +168,14 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   /// filters parsers ///////////////////////////////////////////////////////
 
-  private def numberValue: Parser[FilterDirectValue] = NumberValueRegex ^^ { s =>
-    if (s.exists(c => c == '.' || c == 'e' || c == 'E')) FilterDirectValue.double(s.toDouble)
-    else s.toLongOption.fold(FilterDirectValue.bigInteger(BigInt(s)))(FilterDirectValue.long)
+  private def numberValue: Parser[FilterDirectValue] = NumberValueRegex >> { s =>
+    if (!StrictNumberValueRegex.matches(s)) {
+      err(s"Number $s is invalid, numbers can't have leading zeros, and must have digits after the dot")
+    } else if (s.exists(c => c == '.' || c == 'e' || c == 'E')) {
+      success(FilterDirectValue.double(s.toDouble))
+    } else {
+      success(s.toLongOption.fold(FilterDirectValue.bigInteger(BigInt(s)))(FilterDirectValue.long))
+    }
   }
 
   private def booleanValue: Parser[FilterDirectValue] =
