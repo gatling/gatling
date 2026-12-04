@@ -785,7 +785,7 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     // Not supported syntax "$.'c d'", here is an alternative to it
     JsonPath.query("$['c d']", json) should findElements(text("e"))
     JsonPath.query("$.*", json) should findElements(text("a"), text("b"), text("e"))
-    JsonPath.query("$['*']", json) should findElements(text("a"), text("b"), text("e"))
+    JsonPath.query("$['*']", json) should findElements()
     JsonPath.query("$[*]", json) should findElements(text("a"), text("b"), text("e"))
   }
 
@@ -859,6 +859,14 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
   it should "select the member values of an object with the bracket notation" in {
     JsonPath.query("$[*]", parseJson("""{"a": 1, "b": 2}""")) should findOrderedElements(int(1), int(2))
     JsonPath.query("$.store[*].color", goessnerJson) should findOrderedElements(text("red"))
+  }
+
+  it should "not be confused with a quoted name" in {
+    val json = parseJson("""{"*": 1, "a": 2}""")
+    JsonPath.query("$['*']", json) should findOrderedElements(int(1))
+    JsonPath.query("""$["*"]""", json) should findOrderedElements(int(1))
+    JsonPath.query("$['*','a']", json) should findOrderedElements(int(1), int(2))
+    JsonPath.query("$[*]", json) should findOrderedElements(int(1), int(2))
   }
 
   it should "select nothing in a scalar" in {

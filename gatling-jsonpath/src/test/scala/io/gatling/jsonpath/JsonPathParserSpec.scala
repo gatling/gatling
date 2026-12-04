@@ -68,8 +68,10 @@ class JsonPathParserSpec extends AnyFlatSpec with Matchers with ParsingMatchers 
 
   it should "support the 'any fields' syntax" in {
     parse(fieldAccessors, ".*") should beParsedAs(AnyField)
-    parse(fieldAccessors, "['*']") should beParsedAs(AnyField)
-    parse(fieldAccessors, """["*"]""") should beParsedAs(AnyField)
+    parse(fieldAccessors, "[*]") should beParsedAs(AnyField)
+    // quoted, it's a name
+    parse(fieldAccessors, "['*']") should beParsedAs(Field("*"))
+    parse(fieldAccessors, """["*"]""") should beParsedAs(Field("*"))
   }
 
   "Array parsing" should "work with random array accessors" in {
