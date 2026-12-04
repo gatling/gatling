@@ -956,6 +956,32 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.compile("$[?(@.'a' == 1)]") shouldBe Symbol("left")
   }
 
+  "Dot notation" should "stop the name at logical operators without whitespaces" in {
+    val json = parseJson("""[{"a": false, "b": false}, {"b": false}, {"a": null}, {"c": 1}]""")
+    JsonPath.query("$[?(@.a&&@.b)]", json) should findOrderedElements(parseJson("""{"a": false, "b": false}"""))
+    JsonPath.query("$[?@.a&&@.b]", json) should findOrderedElements(parseJson("""{"a": false, "b": false}"""))
+    JsonPath.query("$[?(@.a||@.b)]", json) should findOrderedElements(
+      parseJson("""{"a": false, "b": false}"""),
+      parseJson("""{"b": false}"""),
+      parseJson("""{"a": null}""")
+    )
+    JsonPath.query("$[?(@.a&&@.a!=null)]", json) should findOrderedElements(parseJson("""{"a": false, "b": false}"""))
+    JsonPath.query("$[?(@.c||$.x)]", json) should findOrderedElements(parseJson("""{"c": 1}"""))
+  }
+
+  it should "reject names with logical operators or commas" in {
+    JsonPath.compile("$.a&b") shouldBe Symbol("left")
+    JsonPath.compile("$.a|b") shouldBe Symbol("left")
+    JsonPath.compile("$.a,b") shouldBe Symbol("left")
+    JsonPath.compile("$[?@.a,?@.b]") shouldBe Symbol("left")
+  }
+
+  it should "still accept names starting with @ or $" in {
+    val json = parseJson("""{"@type": "Person", "$ref": "#/a"}""")
+    JsonPath.query("$.@type", json) should findOrderedElements(text("Person"))
+    JsonPath.query("$.$ref", json) should findOrderedElements(text("#/a"))
+  }
+
   "Multi-fields accessors" should "be interpreted correctly" in {
     val json = parseJson("""{"menu":{"year":2013,"file":"open","options":[{"bold":true},{"font":"helvetica"},{"size":3}]}}""")
     JsonPath.query("$.menu['file','year']", json) should findElements(text("open"), int(2013))

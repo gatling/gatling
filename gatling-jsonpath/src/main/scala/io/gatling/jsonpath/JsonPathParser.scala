@@ -96,8 +96,8 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
     }
 
   private val NumberRegex = """-?\d+""".r
-  // quotes are only allowed in the bracket notation
-  private val FieldRegex = """[^*.\[\]()=!<>\s'"]+""".r
+  // quotes are only allowed in the bracket notation, and the name must stop at the logical operators and at the union separator
+  private val FieldRegex = """[^*.\[\]()=!<>\s'"&|,]+""".r
   // quotes included, so that the whitespace at the beginning of the content isn't skipped
   private val SingleQuotedValueRegex = """'(?:[^'\\]|\\.)*'""".r
   private val DoubleQuotedValueRegex = """"(?:[^"\\]|\\.)*"""".r
