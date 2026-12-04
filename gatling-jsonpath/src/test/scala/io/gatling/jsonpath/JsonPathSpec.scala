@@ -1314,6 +1314,54 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$..a", parseJson("""{"a": [{"a": 1}, 2]}""")) should findOrderedElements(parseJson("""[{"a": 1}, 2]"""), int(1))
   }
 
+  "Descendant segment with brackets" should "support a quoted name" in {
+    JsonPath.query("$..['author']", goessnerJson) should findOrderedElements(
+      text("Nigel Rees"),
+      text("Evelyn Waugh"),
+      text("Herman Melville"),
+      text("J. R. R. Tolkien")
+    )
+    JsonPath.query("$.store..['price']", goessnerJson) should findOrderedElements(double(8.95), double(12.99), double(8.99), double(22.99), double(19.95))
+    JsonPath.query("$..[\"a b\"]", parseJson("""{"x": {"a b": 1}}""")) should findOrderedElements(int(1))
+  }
+
+  it should "support several quoted names, in a single depth-first pass" in {
+    JsonPath.query("$..['a','b']", parseJson("""{"a": 1, "x": {"b": 2, "a": 3}}""")) should findOrderedElements(int(1), int(2), int(3))
+    JsonPath.query("$..['a','a']", parseJson("""{"a": {"a": 1}}""")) should findOrderedElements(
+      parseJson("""{"a": 1}"""),
+      parseJson("""{"a": 1}"""),
+      int(1),
+      int(1)
+    )
+  }
+
+  it should "support the wildcard" in {
+    JsonPath.query("$..[*]", parseJson("""{"a": {"b": 1}}""")) should findOrderedElements(parseJson("""{"b": 1}"""), int(1))
+  }
+
+  it should "support indexes, in a single depth-first pass" in {
+    val json = parseJson("[[1, 2], [3]]")
+    JsonPath.query("$..[0]", json) should findOrderedElements(parseJson("[1, 2]"), int(1), int(3))
+    JsonPath.query("$..[-1]", json) should findOrderedElements(int(2), parseJson("[3]"), int(3))
+    JsonPath.query("$..[0,1]", json) should findOrderedElements(parseJson("[1, 2]"), int(1), int(2), parseJson("[3]"), int(3))
+    JsonPath.query("$..[1,0]", json) should findOrderedElements(parseJson("[1, 2]"), int(1), int(2), parseJson("[3]"), int(3))
+    JsonPath.query("$..[0,0]", parseJson("[[1]]")) should findOrderedElements(parseJson("[1]"), parseJson("[1]"), int(1), int(1))
+    JsonPath.query("$..[0].title", goessnerJson) should findOrderedElements(text("Sayings of the Century"))
+  }
+
+  it should "support slices" in {
+    val json = parseJson("[[1, 2], [3]]")
+    JsonPath.query("$..[1:]", json) should findOrderedElements(int(2), parseJson("[3]"))
+    // a single depth-first pass, in document order, so the order of the slice isn't kept
+    JsonPath.query("$..[::-1]", json) should findOrderedElements(parseJson("[1, 2]"), int(1), int(2), parseJson("[3]"), int(3))
+    JsonPath.query("$..[0:2:0]", json) should findOrderedElements()
+  }
+
+  it should "select nothing in scalars" in {
+    JsonPath.query("$..[0]", parseJson("1")) should findOrderedElements()
+    JsonPath.query("$..['a']", parseJson("\"a\"")) should findOrderedElements()
+  }
+
   "Recursive wildcard" should "select the descendants but not the node itself" in {
     JsonPath.query("$..*", parseJson("""{"a": {"b": 1}}""")) should findOrderedElements(parseJson("""{"b": 1}"""), int(1))
     JsonPath.query("$..*", parseJson("[[1]]")) should findOrderedElements(parseJson("[1]"), int(1))

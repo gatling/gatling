@@ -184,6 +184,12 @@ class JsonPathParserSpec extends AnyFlatSpec with Matchers with ParsingMatchers 
     shouldParse("$..book[2]", List(RootNode, RecursiveField("book"), ArrayRandomAccess(List(2))))
     shouldParse("$.book[*]", List(RootNode, Field("book"), AnyField))
     shouldParse("$..book[*]", List(RootNode, RecursiveField("book"), AnyField))
+    shouldParse("$..['book']", List(RootNode, RecursiveField("book")))
+    shouldParse("$..['book','bicycle']", List(RootNode, RecursiveMultiField(List("book", "bicycle"))))
+    shouldParse("$..[*]", List(RootNode, RecursiveAnyField))
+    shouldParse("$..[0]", List(RootNode, RecursiveArrayAccess(ArrayRandomAccess(List(0)))))
+    shouldParse("$..[0,-1]", List(RootNode, RecursiveArrayAccess(ArrayRandomAccess(List(0, -1)))))
+    shouldParse("$..[1:3]", List(RootNode, RecursiveArrayAccess(ArraySlice(Some(1), Some(3), 1))))
     shouldParse(
       "$.store['store']..book['book'][0].title..title['title'].*..*.book[*]..book[*]",
       List(

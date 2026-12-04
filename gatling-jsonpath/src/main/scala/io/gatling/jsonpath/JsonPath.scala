@@ -91,25 +91,18 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
           Iterator.empty
         }
 
-      case ArraySlice(start, stop, step) =>
-        // a slice with a step of 0 selects nothing
-        if (node.getNodeType == ARRAY && step != 0) {
-          sliceArray(node, start, stop, step).flatMap(walk(_, queryTail))
+      case accessor: ArrayAccessor =>
+        if (node.getNodeType == ARRAY) {
+          selectedIndices(node.size, accessor).map(node.get).flatMap(walk(_, queryTail))
         } else {
           Iterator.empty
         }
 
-      case ArrayRandomAccess(indices) =>
-        if (node.getNodeType == ARRAY) {
-          indices.iterator
-            .collect {
-              case i if i >= 0 && i < node.size  => node.get(i)
-              case i if i < 0 && i >= -node.size => node.get(i + node.size)
-            }
-            .flatMap(walk(_, queryTail))
-        } else {
-          Iterator.empty
-        }
+      case RecursiveMultiField(names) =>
+        recursiveSelect(node, selectedNames(names)).flatMap(walk(_, queryTail))
+
+      case RecursiveArrayAccess(accessor) =>
+        recursiveSelect(node, selectedPositions(accessor)).flatMap(walk(_, queryTail))
 
       case RecursiveFilterToken(filterToken) => new RecursiveDataIterator(node).flatMap(applyFilter(_, filterToken)).flatMap(walk(_, queryTail))
 
@@ -165,9 +158,55 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
     elementsToFilter(currentNode).filter(evaluateFilter(_, filterToken))
   }
 
-  private[this] def sliceArray(array: JsonNode, start: Option[Int], stop: Option[Int], step: Int): Iterator[JsonNode] = {
-    val size = array.size
+  private[this] def selectedNames(names: List[String]): JsonNode => Map[Int, Int] = {
+    val nameCounts = names.groupMapReduce(identity)(_ => 1)(_ + _)
+    node =>
+      if (node.getNodeType == OBJECT) {
+        node.fieldNames.asScala.zipWithIndex.flatMap { case (name, position) => nameCounts.get(name).map(position -> _) }.toMap
+      } else {
+        Map.empty
+      }
+  }
 
+  private[this] def selectedPositions(accessor: ArrayAccessor): JsonNode => Map[Int, Int] =
+    node =>
+      if (node.getNodeType == ARRAY) {
+        selectedIndices(node.size, accessor).toList.groupMapReduce(identity)(_ => 1)(_ + _)
+      } else {
+        Map.empty
+      }
+
+  /**
+   * The children of the node and of all its descendants that a selector selects, in a single depth-first pass like the other descendant segments: each child is
+   * selected as many times as the selector selects it, then its own descendants are visited.
+   *
+   * @param selectedCounts
+   *   for a container, how many times the selector selects each child, by position
+   */
+  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+  private[this] def recursiveSelect(node: JsonNode, selectedCounts: JsonNode => Map[Int, Int]): Iterator[JsonNode] =
+    if (node.isContainerNode) {
+      val counts = selectedCounts(node)
+      node.elements.asScala.zipWithIndex.flatMap { case (child, position) =>
+        Iterator.fill(counts.getOrElse(position, 0))(child) ++ recursiveSelect(child, selectedCounts)
+      }
+    } else {
+      Iterator.empty
+    }
+
+  private[this] def selectedIndices(size: Int, accessor: ArrayAccessor): Iterator[Int] =
+    accessor match {
+      case ArraySlice.All => Iterator.range(0, size)
+      // a slice with a step of 0 selects nothing
+      case ArraySlice(start, stop, step) => if (step == 0) Iterator.empty else sliceIndices(size, start, stop, step)
+      case ArrayRandomAccess(indices)    =>
+        indices.iterator.collect {
+          case i if i >= 0 && i < size  => i
+          case i if i < 0 && i >= -size => i + size
+        }
+    }
+
+  private[this] def sliceIndices(size: Int, start: Option[Int], stop: Option[Int], step: Int): Iterator[Int] = {
     def lenRelative(x: Int) = if (x >= 0) x else size + x
     def stepRelative(x: Int) = if (step >= 0) x else -1 - x
     def relative(x: Int) = lenRelative(stepRelative(x))
@@ -182,12 +221,12 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
     }
     val absStep = abs(step)
 
-    val elements: Iterator[JsonNode] = if (step < 0) Iterator.range(array.size - 1, -1, -1).map(array.get) else array.elements.asScala
-    val fromStartToEnd = elements.slice(absStart, absEnd)
+    val indices = if (step < 0) Iterator.range(size - 1, -1, -1) else Iterator.range(0, size)
+    val fromStartToEnd = indices.slice(absStart, absEnd)
 
     if (absStep == 1)
       fromStartToEnd
     else
-      fromStartToEnd.grouped(absStep).map(_.head)
+      fromStartToEnd.zipWithIndex.collect { case (index, position) if position % absStep == 0 => index }
   }
 }

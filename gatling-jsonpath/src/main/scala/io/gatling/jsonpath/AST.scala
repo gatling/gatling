@@ -31,6 +31,7 @@ object AST {
   final case class Field(name: String) extends FieldAccessor
   final case class RecursiveField(name: String) extends FieldAccessor
   final case class MultiField(names: List[String]) extends FieldAccessor
+  final case class RecursiveMultiField(names: List[String]) extends FieldAccessor
   case object AnyField extends FieldAccessor
   case object RecursiveAnyField extends FieldAccessor
 
@@ -51,6 +52,8 @@ object AST {
     val All: ArraySlice = ArraySlice(None, None, 1)
   }
   final case class ArrayRandomAccess(indices: List[Int]) extends ArrayAccessor
+
+  final case class RecursiveArrayAccess(accessor: ArrayAccessor) extends PathToken
 
   // JsonPath Filter AST //////////////////////////////////////////////
 

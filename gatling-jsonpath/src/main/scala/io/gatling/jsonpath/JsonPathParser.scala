@@ -232,8 +232,10 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   /// child accessors parsers ///////////////////////////////////////////////
 
+  private def quotedNames: Parser[List[String]] = "[" ~> rep1sep(quotedValue, ",") <~ "]"
+
   private[jsonpath] def subscriptField: Parser[FieldAccessor] =
-    "[" ~> rep1sep(quotedValue, ",") <~ "]" ^^ {
+    quotedNames ^^ {
       case f1 :: Nil => Field(f1)
       case fields    => MultiField(fields)
     }
@@ -241,9 +243,18 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   private[jsonpath] def dotField: Parser[FieldAccessor] =
     "." ~> field ^^ Field
 
-  // TODO recursive with `subscriptField`
   private def recursiveField: Parser[FieldAccessor] =
     ".." ~> field ^^ RecursiveField
+
+  private def recursiveSubscript: Parser[PathToken] =
+    ".." ~> (
+      ("[" ~ "*" ~ "]") ^^^ RecursiveAnyField
+        | quotedNames ^^ {
+          case name :: Nil => RecursiveField(name)
+          case names       => RecursiveMultiField(names)
+        }
+        | arrayAccessors ^^ RecursiveArrayAccess
+    )
 
   private def anyChild: Parser[FieldAccessor] = (".*" | "[" ~ "*" ~ "]") ^^^ AnyField
 
@@ -254,6 +265,7 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
       | recursiveSubscriptFilter
       | recursiveAny
       | recursiveField
+      | recursiveSubscript
       | anyChild
       | subscriptField
   )
