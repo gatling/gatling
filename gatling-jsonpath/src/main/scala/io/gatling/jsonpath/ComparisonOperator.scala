@@ -16,6 +16,8 @@
 
 package io.gatling.jsonpath
 
+import scala.jdk.CollectionConverters._
+
 import com.fasterxml.jackson.core.JsonParser.NumberType
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.JsonNodeType._
@@ -88,13 +90,22 @@ case object EqWithOrderingOperator extends ComparisonWithOrderingOperator {
 }
 
 case object EqOperator extends ComparisonOperator {
+  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
   override def apply(lhs: JsonNode, rhs: JsonNode): Boolean =
     (lhs.getNodeType, rhs.getNodeType) match {
       case (NULL, NULL)       => true
       case (BOOLEAN, BOOLEAN) => lhs.booleanValue == rhs.booleanValue
       // a sub query that selects nothing is only equal to another one that selects nothing
       case (MISSING, MISSING) => true
-      case _                  => EqWithOrderingOperator(lhs, rhs)
+      // RFC 9535 §2.3.5.2.2: arrays are equal if their elements are equal, pairwise, and objects if they have the same names with equal values
+      case (ARRAY, ARRAY) =>
+        lhs.size == rhs.size && (0 until lhs.size).forall(i => apply(lhs.get(i), rhs.get(i)))
+      case (OBJECT, OBJECT) =>
+        lhs.size == rhs.size && lhs.properties.iterator.asScala.forall { entry =>
+          val other = rhs.get(entry.getKey)
+          other != null && apply(entry.getValue, other)
+        }
+      case _ => EqWithOrderingOperator(lhs, rhs)
     }
 }
 

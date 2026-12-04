@@ -1324,6 +1324,45 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$[?(@.a < true)]", json) should findOrderedElements()
   }
 
+  "Comparisons of arrays and objects" should "compare their content" in {
+    val json = parseJson("""[
+      {"a": [1, [2, {"x": true}]], "b": [1, [2, {"x": true}]]},
+      {"a": [1, 2], "b": [2, 1]},
+      {"a": [1], "b": [1, 1]},
+      {"a": {"x": 1, "y": {"z": null}}, "b": {"y": {"z": null}, "x": 1}},
+      {"a": {"x": 1}, "b": {"x": 1, "y": 2}},
+      {"a": {"x": 1}, "b": {"y": 1}},
+      {"a": {}, "b": {}},
+      {"a": [], "b": {}},
+      {"a": [1.0], "b": [1]}
+    ]""")
+    JsonPath.query("$[?(@.a == @.b)]", json) should findOrderedElements(
+      parseJson("""{"a": [1, [2, {"x": true}]], "b": [1, [2, {"x": true}]]}"""),
+      parseJson("""{"a": {"x": 1, "y": {"z": null}}, "b": {"y": {"z": null}, "x": 1}}"""),
+      parseJson("""{"a": {}, "b": {}}"""),
+      parseJson("""{"a": [1.0], "b": [1]}""")
+    )
+    JsonPath.query("$[?(@.a != @.b)]", json) should findOrderedElements(
+      parseJson("""{"a": [1, 2], "b": [2, 1]}"""),
+      parseJson("""{"a": [1], "b": [1, 1]}"""),
+      parseJson("""{"a": {"x": 1}, "b": {"x": 1, "y": 2}}"""),
+      parseJson("""{"a": {"x": 1}, "b": {"y": 1}}"""),
+      parseJson("""{"a": [], "b": {}}""")
+    )
+  }
+
+  they should "not order arrays and objects" in {
+    val json = parseJson("""[{"a": [1], "b": [1]}, {"a": {"x": 1}, "b": {"x": 1}}]""")
+    JsonPath.query("$[?(@.a < @.b)]", json) should findOrderedElements()
+    JsonPath.query("$[?(@.a <= @.b)]", json) should findOrderedElements(parseJson("""{"a": [1], "b": [1]}"""), parseJson("""{"a": {"x": 1}, "b": {"x": 1}}"""))
+  }
+
+  they should "compare with the root" in {
+    val json = parseJson("""[1, null, true, {"a": "b"}, [false]]""")
+    JsonPath.query("$[?(@ == @)]", json) should findOrderedElements(int(1), nullNode, bool(true), parseJson("""{"a": "b"}"""), parseJson("[false]"))
+    JsonPath.query("$[?($ == $)]", json) should findOrderedElements(int(1), nullNode, bool(true), parseJson("""{"a": "b"}"""), parseJson("[false]"))
+  }
+
   "`null` elements" should "be correctly handled" in {
     //    val fooNull = parseJson("""{"foo":null}""")
     //    JsonPath.query("$.foo", fooNull) should findElements(NullNode.instance)
