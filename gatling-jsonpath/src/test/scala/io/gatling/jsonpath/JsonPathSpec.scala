@@ -1251,6 +1251,39 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$[?(@.a[*])]", parseJson("""[{"a": [1]}, {"a": []}]""")) should findOrderedElements(parseJson("""{"a": [1]}"""))
   }
 
+  // deviates from RFC 9535 on purpose, see JsonPathWalker.applyFilter
+  "Filters applied to an object" should "test the object itself" in {
+    val json = parseJson("""{"data": {"status": "OK", "id": 1}, "error": {"status": "KO", "id": 2}}""")
+    JsonPath.query("$.data[?(@.status == 'OK')].id", json) should findOrderedElements(int(1))
+    JsonPath.query("$.error[?(@.status == 'OK')].id", json) should findOrderedElements()
+    JsonPath.query("$.store.bicycle[?(@.color == 'red')].price", goessnerJson) should findOrderedElements(double(19.95))
+  }
+
+  they should "not test the member values of the object" in {
+    val json = parseJson("""{"users": {"u1": {"age": 30}, "u2": {"age": 12}}}""")
+    JsonPath.query("$.users[?(@.age > 18)]", json) should findOrderedElements()
+    JsonPath.query("$.store[?(@.price)]", goessnerJson) should findOrderedElements()
+  }
+
+  they should "be applied to the member values of an object with the wildcard" in {
+    val json = parseJson("""{"users": {"u1": {"age": 30}, "u2": {"age": 12}}}""")
+    JsonPath.query("$.users.*[?(@.age > 18)]", json) should findOrderedElements(parseJson("""{"age": 30}"""))
+    JsonPath.query("$.users[*][?(@.age > 18)]", json) should findOrderedElements(parseJson("""{"age": 30}"""))
+  }
+
+  // deviates from RFC 9535 on purpose, see RecursiveDataIterator
+  "Filters applied with the descendant segment" should "test each object once, including the one they're applied to" in {
+    JsonPath.query("$..[?(@.a)]", parseJson("""{"a": 1}""")) should findOrderedElements(parseJson("""{"a": 1}"""))
+    JsonPath.query("$..[?(@.b)]", parseJson("""{"a": {"b": 1}, "c": [{"b": 2}]}""")) should findOrderedElements(
+      parseJson("""{"b": 1}"""),
+      parseJson("""{"b": 2}""")
+    )
+  }
+
+  they should "not test arrays" in {
+    JsonPath.query("$..[?(@[0] == 1)]", parseJson("[[1], [2]]")) should findOrderedElements()
+  }
+
   "`null` elements" should "be correctly handled" in {
     //    val fooNull = parseJson("""{"foo":null}""")
     //    JsonPath.query("$.foo", fooNull) should findElements(NullNode.instance)

@@ -22,7 +22,12 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.JsonNodeType.{ ARRAY, OBJECT }
 
 /**
- * Collect all nodes data (objects and leaves)
+ * Collect all nodes data (objects and leaves), the candidates of a filter applied with the descendant segment, eg `$..[?(@.id == 1)]`.
+ *
+ * WARNING: this deviates from RFC 9535 on purpose, as a consequence of filters applied to objects testing the objects themselves (see
+ * `JsonPathWalker.applyFilter`): each object is tested once, including the root, and arrays aren't tested, as their elements are. The RFC tests the children of
+ * the node and of all its descendants, so arrays but not the root.
+ *
  * @param root
  *   the tree root
  *

@@ -130,6 +130,9 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
         case SubQuery(subQuery)           => resolveSubQuery(node, subQuery, applyBinaryOpWithResolvedLeft(node, op, _, rhs))
       }
 
+    // WARNING: this deviates from RFC 9535 on purpose. A filter applied to an object tests the object itself, eg `$.data[?(@.status == 'OK')]` selects
+    // `data` if its status is OK, while the RFC tests its member values. To filter the member values of an object, eg an object used as a map, use
+    // `$.users.*[?(@.age > 18)]`. Changing this would silently change the results of existing checks, as it depends on the response, not on the expression.
     def elementsToFilter(node: JsonNode): Iterator[JsonNode] =
       node.getNodeType match {
         case ARRAY  => node.elements.asScala
