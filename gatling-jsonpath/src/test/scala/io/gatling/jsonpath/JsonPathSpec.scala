@@ -1009,6 +1009,17 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.compile("$[99999999999999999999]") shouldBe Symbol("left")
   }
 
+  "Indexes and slice bounds" should "reject leading zeros and -0" in {
+    JsonPath.compile("$[01]") shouldBe Left(JPError("Integer 01 is invalid, integers can't have leading zeros or be -0"))
+    JsonPath.compile("$[-0]") shouldBe Left(JPError("Integer -0 is invalid, integers can't have leading zeros or be -0"))
+    JsonPath.compile("$[-01:]") shouldBe Symbol("left")
+    JsonPath.compile("$[:00]") shouldBe Symbol("left")
+    JsonPath.compile("$[::-0]") shouldBe Symbol("left")
+    JsonPath.compile("$[0,01]") shouldBe Symbol("left")
+    JsonPath.compile("$..[01]") shouldBe Symbol("left")
+    JsonPath.compile("$[0, -10, 10:-10:2]") shouldBe Symbol("right")
+  }
+
   they should "be supported in filters" in {
     val json = parseJson("""[{"a": 99999999999999999999}, {"a": 1}]""")
     JsonPath.query("$[?(@.a == 99999999999999999999)]", json) should findOrderedElements(parseJson("""{"a": 99999999999999999999}"""))

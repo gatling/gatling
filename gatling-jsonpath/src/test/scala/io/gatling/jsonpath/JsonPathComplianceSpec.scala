@@ -57,9 +57,6 @@ object JsonPathComplianceSpec {
     /** Control characters (U+0000 to U+001F) don't have to be escaped in quoted names and strings. */
     case object ControlCharacters extends Deviation(Outcome.AcceptedInvalid)
 
-    /** Indexes, slice bounds and integers can have leading zeros or be `-0`. */
-    case object LeadingZeros extends Deviation(Outcome.AcceptedInvalid)
-
     /** Number literals can be `00` or have no fractional digits after the dot. */
     case object NumberLiterals extends Deviation(Outcome.AcceptedInvalid)
 
@@ -152,22 +149,8 @@ object JsonPathComplianceSpec {
       "name selector, single quotes, embedded U+001E",
       "name selector, single quotes, embedded U+001F",
     ),
-    Deviation.LeadingZeros -> Seq(
-      "filter, equals number, invalid leading 0",
-      "index selector, -0",
-      "index selector, leading -0",
-      "index selector, leading 0",
-      "slice selector, end, -0",
-      "slice selector, end, leading -0",
-      "slice selector, end, leading 0",
-      "slice selector, start, -0",
-      "slice selector, start, leading -0",
-      "slice selector, start, leading 0",
-      "slice selector, step, -0",
-      "slice selector, step, leading -0",
-      "slice selector, step, leading 0",
-    ),
     Deviation.NumberLiterals -> Seq(
+      "filter, equals number, invalid leading 0",
       "filter, equals number, invalid 00",
       "filter, equals number, invalid no fractional digit",
       "filter, equals number, invalid no fractional digit e",

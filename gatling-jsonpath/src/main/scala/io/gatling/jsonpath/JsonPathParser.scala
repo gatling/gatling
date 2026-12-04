@@ -96,6 +96,8 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
     }
 
   private val NumberRegex = """-?\d+""".r
+  // RFC 9535 §2.3.3.1: no leading zeros, and no -0
+  private val StrictIntegerRegex = """0|-?[1-9]\d*""".r
   // quotes are only allowed in the bracket notation, and the name must stop at the logical operators and at the union separator
   private val FieldRegex = """[^*.\[\]()=!<>\s'"&|,]+""".r
   // quotes included, so that the whitespace at the beginning of the content isn't skipped
@@ -110,9 +112,13 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   // indexes are clamped to the Int range as no array is that large, so it doesn't change what they select
   private def number: Parser[Int] = NumberRegex >> { s =>
-    s.toLongOption.filter(l => l >= -MaxIndex && l <= MaxIndex) match {
-      case Some(l) => success(math.max(math.min(l, Int.MaxValue), -Int.MaxValue).toInt)
-      case _       => err(s"Integer $s is out of the [-(2^53)+1, (2^53)-1] range")
+    if (!StrictIntegerRegex.matches(s)) {
+      err(s"Integer $s is invalid, integers can't have leading zeros or be -0")
+    } else {
+      s.toLongOption.filter(l => l >= -MaxIndex && l <= MaxIndex) match {
+        case Some(l) => success(math.max(math.min(l, Int.MaxValue), -Int.MaxValue).toInt)
+        case _       => err(s"Integer $s is out of the [-(2^53)+1, (2^53)-1] range")
+      }
     }
   }
 
