@@ -958,6 +958,30 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
 
   private val ten = parseJson("[1,2,3,4,5,6,7,8,9,10]")
 
+  "Large integers" should "be supported in indexes and slices up to the I-JSON range" in {
+    val json = parseJson("[0, 1, 2, 3]")
+    JsonPath.query("$[99999999999]", json) should findOrderedElements()
+    JsonPath.query("$[-99999999999]", json) should findOrderedElements()
+    JsonPath.query("$[9007199254740991]", json) should findOrderedElements()
+    JsonPath.query("$[1:99999999999]", json) should findOrderedElements(int(1), int(2), int(3))
+    JsonPath.query("$[-99999999999:2]", json) should findOrderedElements(int(0), int(1))
+    JsonPath.query("$[::9007199254740991]", json) should findOrderedElements(int(0))
+    JsonPath.query("$[::-9007199254740991]", json) should findOrderedElements(int(3))
+    JsonPath.query("$[99999999999:-99999999999:-1]", json) should findOrderedElements(int(3), int(2), int(1), int(0))
+  }
+
+  they should "be rejected in indexes and slices beyond the I-JSON range" in {
+    JsonPath.compile("$[9007199254740992]") shouldBe Left(JPError("Integer 9007199254740992 is out of the [-(2^53)+1, (2^53)-1] range"))
+    JsonPath.compile("$[-9007199254740992:]") shouldBe Symbol("left")
+    JsonPath.compile("$[99999999999999999999]") shouldBe Symbol("left")
+  }
+
+  they should "be supported in filters" in {
+    val json = parseJson("""[{"a": 99999999999999999999}, {"a": 1}]""")
+    JsonPath.query("$[?(@.a == 99999999999999999999)]", json) should findOrderedElements(parseJson("""{"a": 99999999999999999999}"""))
+    JsonPath.query("$[?(@.a < 99999999999999999999)]", json) should findOrderedElements(parseJson("""{"a": 1}"""))
+  }
+
   "Array field slicing" should "select nothing when the step is 0" in {
     val json = parseJson("[0, 1, 2, 3]")
     JsonPath.query("$[1:3:0]", json) should findOrderedElements()

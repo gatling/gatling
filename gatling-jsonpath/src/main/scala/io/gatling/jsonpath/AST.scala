@@ -17,7 +17,7 @@
 package io.gatling.jsonpath
 
 import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.{ BooleanNode, DoubleNode, LongNode, NullNode, TextNode }
+import com.fasterxml.jackson.databind.node.{ BigIntegerNode, BooleanNode, DoubleNode, LongNode, NullNode, TextNode }
 
 /**
  * Originally contributed by Nicolas Rémond.
@@ -59,6 +59,7 @@ object AST {
 
   object FilterDirectValue {
     def long(value: Long): FilterDirectValue = FilterDirectValue(new LongNode(value))
+    def bigInteger(value: BigInt): FilterDirectValue = FilterDirectValue(new BigIntegerNode(value.bigInteger))
     def double(value: Double): FilterDirectValue = FilterDirectValue(new DoubleNode(value))
     val True: FilterDirectValue = FilterDirectValue(BooleanNode.TRUE)
     val False: FilterDirectValue = FilterDirectValue(BooleanNode.FALSE)

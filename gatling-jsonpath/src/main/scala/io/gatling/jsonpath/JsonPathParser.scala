@@ -104,7 +104,16 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   /// general purpose parsers ///////////////////////////////////////////////
 
-  private def number: Parser[Int] = NumberRegex ^^ (_.toInt)
+  // RFC 9535 §2.1: the integers in indexes and slices must be in the I-JSON range
+  private val MaxIndex = (1L << 53) - 1
+
+  // indexes are clamped to the Int range as no array is that large, so it doesn't change what they select
+  private def number: Parser[Int] = NumberRegex >> { s =>
+    s.toLongOption.filter(l => l >= -MaxIndex && l <= MaxIndex) match {
+      case Some(l) => success(math.max(math.min(l, Int.MaxValue), -Int.MaxValue).toInt)
+      case _       => err(s"Integer $s is out of the [-(2^53)+1, (2^53)-1] range")
+    }
+  }
 
   private def field: Parser[String] = FieldRegex
 
@@ -151,7 +160,8 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   /// filters parsers ///////////////////////////////////////////////////////
 
   private def numberValue: Parser[FilterDirectValue] = NumberValueRegex ^^ { s =>
-    if (s.indexOf('.') != -1) FilterDirectValue.double(s.toDouble) else FilterDirectValue.long(s.toLong)
+    if (s.indexOf('.') != -1) FilterDirectValue.double(s.toDouble)
+    else s.toLongOption.fold(FilterDirectValue.bigInteger(BigInt(s)))(FilterDirectValue.long)
   }
 
   private def booleanValue: Parser[FilterDirectValue] =
