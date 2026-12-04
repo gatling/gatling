@@ -45,6 +45,23 @@ class JsonPathParserSpec extends AnyFlatSpec with Matchers with ParsingMatchers 
     unescape("""\""", '\'') shouldBe a[Left[_, _]]
   }
 
+  "Control characters" should "be rejected in strings unless escaped" in {
+    unescape("a\tb", '\'') shouldBe Left("Control character U+0009 must be escaped in strings, eg \\n or \\u000A for a line feed")
+    unescape("a\nb", '\'') shouldBe a[Left[_, _]]
+    unescape("\u0000", '\'') shouldBe a[Left[_, _]]
+    unescape("\\t", '\'') shouldBe Right("\t")
+    unescape("\\u001F", '\'') shouldBe Right("\u001F")
+    JsonPath.compile("$['a\nb']") shouldBe Symbol("left")
+    JsonPath.compile("$[?@.a == 'a\tb']") shouldBe Symbol("left")
+    JsonPath.compile("$['a\\nb']") shouldBe Symbol("right")
+  }
+
+  they should "be rejected in names in the dot notation" in {
+    JsonPath.compile("$.a\u0001b") shouldBe Symbol("left")
+    JsonPath.compile("$.a\u001Fb") shouldBe Symbol("left")
+    JsonPath.compile("$[?@.a\u0000b]") shouldBe Symbol("left")
+  }
+
   "Field parsing" should "work with standard names" in {
     def shouldParseField(name: String) = {
       val field = Field(name)

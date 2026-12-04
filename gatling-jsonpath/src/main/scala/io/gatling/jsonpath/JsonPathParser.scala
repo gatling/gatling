@@ -44,9 +44,15 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
    * @param quote
    *   the quote character, the only one that can be escaped on top of the others
    * @return
-   *   the decoded content, or an error message if an escape sequence is invalid
+   *   the decoded content, or an error message if an escape sequence is invalid or if it contains a control character (U+0000 to U+001F), which must be escaped
    */
   private[jsonpath] def unescape(text: String, quote: Char): Either[String, String] =
+    text.find(_ < ' ') match {
+      case Some(c) => Left(f"Control character U+${c.toInt}%04X must be escaped in strings, eg \\n or \\u000A for a line feed")
+      case _       => unescapeSequences(text, quote)
+    }
+
+  private def unescapeSequences(text: String, quote: Char): Either[String, String] =
     if (text.indexOf('\\') == -1) {
       Right(text)
     } else {
@@ -98,8 +104,9 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   private val NumberRegex = """-?\d+""".r
   // RFC 9535 §2.3.3.1: no leading zeros, and no -0
   private val StrictIntegerRegex = """0|-?[1-9]\d*""".r
-  // quotes are only allowed in the bracket notation, and the name must stop at the logical operators and at the union separator
-  private val FieldRegex = """[^*.\[\]()=!<>\s'"&|,]+""".r
+  // quotes are only allowed in the bracket notation, the name must stop at the logical operators and at the union separator,
+  // and control characters (U+0000 to U+001F) aren't allowed, as in quoted strings
+  private val FieldRegex = """[^*.\[\]()=!<>\s'"&|,\x00-\x1F]+""".r
   // quotes included, so that the whitespace at the beginning of the content isn't skipped
   private val SingleQuotedValueRegex = """'(?:[^'\\]|\\.)*'""".r
   private val DoubleQuotedValueRegex = """"(?:[^"\\]|\\.)*"""".r
