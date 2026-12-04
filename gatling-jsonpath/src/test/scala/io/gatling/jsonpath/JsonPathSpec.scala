@@ -1310,6 +1310,20 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$..[?(@[0] == 1)]", parseJson("[[1], [2]]")) should findOrderedElements()
   }
 
+  "Comparisons with <= and >=" should "be true for equal values that aren't ordered" in {
+    val json = parseJson("""[{"a": null}, {"a": true}, {"a": false}, {"a": 1}]""")
+    JsonPath.query("$[?(@.a <= null)]", json) should findOrderedElements(parseJson("""{"a": null}"""))
+    JsonPath.query("$[?(@.a >= null)]", json) should findOrderedElements(parseJson("""{"a": null}"""))
+    JsonPath.query("$[?(@.a <= true)]", json) should findOrderedElements(parseJson("""{"a": true}"""))
+    JsonPath.query("$[?(@.a >= false)]", json) should findOrderedElements(parseJson("""{"a": false}"""))
+  }
+
+  "Comparisons with < and >" should "only order numbers and strings" in {
+    val json = parseJson("""[{"a": true}, {"a": false}]""")
+    JsonPath.query("$[?(@.a > false)]", json) should findOrderedElements()
+    JsonPath.query("$[?(@.a < true)]", json) should findOrderedElements()
+  }
+
   "`null` elements" should "be correctly handled" in {
     //    val fooNull = parseJson("""{"foo":null}""")
     //    JsonPath.query("$.foo", fooNull) should findElements(NullNode.instance)

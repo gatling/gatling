@@ -74,14 +74,12 @@ sealed trait ComparisonWithOrderingOperator extends ComparisonOperator {
       case _ => false
     }
 
+  // RFC 9535 §2.3.5.2.2: only numbers and strings are ordered
   def apply(lhs: JsonNode, rhs: JsonNode): Boolean =
     lhs.getNodeType match {
-      case STRING  => rhs.getNodeType == STRING && compare(lhs.textValue, rhs.textValue)
-      case BOOLEAN => rhs.getNodeType == BOOLEAN && compare(lhs.booleanValue, rhs.booleanValue)
-      case NUMBER  => rhs.getNodeType == NUMBER && compareNumbers(lhs, rhs)
-      // a sub query that selects nothing: equal to another one that selects nothing, neither lower nor greater
-      case MISSING => rhs.getNodeType == MISSING && compare((), ())
-      case _       => false
+      case STRING => rhs.getNodeType == STRING && compare(lhs.textValue, rhs.textValue)
+      case NUMBER => rhs.getNodeType == NUMBER && compareNumbers(lhs, rhs)
+      case _      => false
     }
 }
 
@@ -91,7 +89,13 @@ case object EqWithOrderingOperator extends ComparisonWithOrderingOperator {
 
 case object EqOperator extends ComparisonOperator {
   override def apply(lhs: JsonNode, rhs: JsonNode): Boolean =
-    (lhs.getNodeType == NULL && rhs.getNodeType == NULL) || EqWithOrderingOperator(lhs, rhs)
+    (lhs.getNodeType, rhs.getNodeType) match {
+      case (NULL, NULL)       => true
+      case (BOOLEAN, BOOLEAN) => lhs.booleanValue == rhs.booleanValue
+      // a sub query that selects nothing is only equal to another one that selects nothing
+      case (MISSING, MISSING) => true
+      case _                  => EqWithOrderingOperator(lhs, rhs)
+    }
 }
 
 case object NotEqOperator extends ComparisonOperator {
@@ -106,12 +110,13 @@ case object GreaterOperator extends ComparisonWithOrderingOperator {
   override protected def compare[T: Ordering](lhs: T, rhs: T): Boolean = Ordering[T].gt(lhs, rhs)
 }
 
-case object LessOrEqOperator extends ComparisonWithOrderingOperator {
-  override protected def compare[T: Ordering](lhs: T, rhs: T): Boolean = Ordering[T].lteq(lhs, rhs)
+// RFC 9535 §2.3.5.2.2: `<=` is `<` or `==`, so it's also true for equal values that aren't ordered, eg `null <= null`
+case object LessOrEqOperator extends ComparisonOperator {
+  override def apply(lhs: JsonNode, rhs: JsonNode): Boolean = LessOperator(lhs, rhs) || EqOperator(lhs, rhs)
 }
 
-case object GreaterOrEqOperator extends ComparisonWithOrderingOperator {
-  override protected def compare[T: Ordering](lhs: T, rhs: T): Boolean = Ordering[T].gteq(lhs, rhs)
+case object GreaterOrEqOperator extends ComparisonOperator {
+  override def apply(lhs: JsonNode, rhs: JsonNode): Boolean = GreaterOperator(lhs, rhs) || EqOperator(lhs, rhs)
 }
 
 // Binary boolean operators

@@ -16,7 +16,7 @@
 
 package io.gatling.jsonpath
 
-import com.fasterxml.jackson.databind.node.{ BooleanNode, DoubleNode, FloatNode, IntNode, LongNode, TextNode }
+import com.fasterxml.jackson.databind.node.{ BooleanNode, DoubleNode, FloatNode, IntNode, LongNode, NullNode, TextNode }
 import org.scalacheck.Arbitrary._
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -63,15 +63,28 @@ class ComparisonOperatorsSpec extends AnyFlatSpec with Matchers with ScalaCheckD
     }
   }
 
-  it should "properly compare Booleans" in {
+  it should "not order Booleans, only compare them for equality" in {
     forAll(arbitrary[Boolean], arbitrary[Boolean]) { (val1, val2) =>
       val lhn = BooleanNode.valueOf(val1)
       val rhn = BooleanNode.valueOf(val2)
-      LessOperator(lhn, rhn) shouldBe (val1 < val2)
-      GreaterOperator(lhn, rhn) shouldBe (val1 > val2)
-      LessOrEqOperator(lhn, rhn) shouldBe (val1 <= val2)
-      GreaterOrEqOperator(lhn, rhn) shouldBe (val1 >= val2)
+      EqOperator(lhn, rhn) shouldBe (val1 == val2)
+      NotEqOperator(lhn, rhn) shouldBe (val1 != val2)
+      LessOperator(lhn, rhn) shouldBe false
+      GreaterOperator(lhn, rhn) shouldBe false
+      LessOrEqOperator(lhn, rhn) shouldBe (val1 == val2)
+      GreaterOrEqOperator(lhn, rhn) shouldBe (val1 == val2)
     }
+  }
+
+  it should "consider null equal to null, but not ordered" in {
+    val lhn = NullNode.instance
+    val rhn = NullNode.instance
+    EqOperator(lhn, rhn) shouldBe true
+    LessOperator(lhn, rhn) shouldBe false
+    GreaterOperator(lhn, rhn) shouldBe false
+    LessOrEqOperator(lhn, rhn) shouldBe true
+    GreaterOrEqOperator(lhn, rhn) shouldBe true
+    LessOrEqOperator(lhn, new IntNode(1)) shouldBe false
   }
 
   it should "properly compare Int with other numeric types" in {
