@@ -921,6 +921,16 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$['', 'a']", json) should findOrderedElements(int(1), int(2))
   }
 
+  "Quoted strings" should "keep their leading and trailing whitespaces" in {
+    val json = parseJson("""{" a": 1, "a": 2, "a ": 3}""")
+    JsonPath.query("$[' a']", json) should findOrderedElements(int(1))
+    JsonPath.query("""$[" a"]""", json) should findOrderedElements(int(1))
+    JsonPath.query("$['a ']", json) should findOrderedElements(int(3))
+    JsonPath.query("$[ 'a' , ' a' ]", json) should findOrderedElements(int(2), int(1))
+    JsonPath.query("$[?(@.a == ' x')]", parseJson("""[{"a": " x"}, {"a": "x"}]""")) should findOrderedElements(parseJson("""{"a": " x"}"""))
+    JsonPath.query("$[?(@.a == \"  \")]", parseJson("""[{"a": "  "}, {"a": ""}]""")) should findOrderedElements(parseJson("""{"a": "  "}"""))
+  }
+
   "Multi-fields accessors" should "be interpreted correctly" in {
     val json = parseJson("""{"menu":{"year":2013,"file":"open","options":[{"bold":true},{"font":"helvetica"},{"size":3}]}}""")
     JsonPath.query("$.menu['file','year']", json) should findElements(text("open"), int(2013))

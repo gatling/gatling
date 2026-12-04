@@ -46,8 +46,9 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   private val NumberRegex = """-?\d+""".r
   private val FieldRegex = """[^*.\[\]()=!<>\s]+""".r
-  private val SingleQuotedValueRegex = """(\\.|[^'])*""".r
-  private val DoubleQuotedValueRegex = """(\\.|[^"])*""".r
+  // quotes included, so that the whitespace at the beginning of the content isn't skipped
+  private val SingleQuotedValueRegex = """'(?:[^'\\]|\\.)*'""".r
+  private val DoubleQuotedValueRegex = """"(?:[^"\\]|\\.)*"""".r
   private val NumberValueRegex = """-?\d+(\.\d*)?""".r
 
   /// general purpose parsers ///////////////////////////////////////////////
@@ -56,8 +57,9 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   private def field: Parser[String] = FieldRegex
 
-  private def singleQuotedValue = "'" ~> SingleQuotedValueRegex <~ "'" ^^ (fastReplaceAll(_, "\\'", "'"))
-  private def doubleQuotedValue = "\"" ~> DoubleQuotedValueRegex <~ "\"" ^^ (fastReplaceAll(_, "\\\"", "\""))
+  private def unquote(s: String) = s.substring(1, s.length - 1)
+  private def singleQuotedValue = SingleQuotedValueRegex ^^ (s => fastReplaceAll(unquote(s), "\\'", "'"))
+  private def doubleQuotedValue = DoubleQuotedValueRegex ^^ (s => fastReplaceAll(unquote(s), "\\\"", "\""))
   private def quotedValue: Parser[String] = singleQuotedValue | doubleQuotedValue
 
   /// array parsers /////////////////////////////////////////////////////////
