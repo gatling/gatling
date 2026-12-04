@@ -85,6 +85,16 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
           Iterator.empty
         }
 
+      // fast path for the most common array accessor, eg `$.data[0].id`
+      case ArrayRandomAccess(index :: Nil) =>
+        if (node.getNodeType == ARRAY) {
+          // ArrayNode.get returns null when out of bounds
+          val child = node.get(if (index < 0) index + node.size else index)
+          if (child == null) Iterator.empty else walk(child, queryTail)
+        } else {
+          Iterator.empty
+        }
+
       case ArraySlice.All =>
         if (node.getNodeType == ARRAY) {
           node.elements.asScala.flatMap(walk(_, queryTail))
