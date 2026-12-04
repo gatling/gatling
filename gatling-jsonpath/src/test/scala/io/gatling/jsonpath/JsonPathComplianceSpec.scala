@@ -23,12 +23,12 @@ import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 
 /**
- * Runs the JSONPath Compliance Test Suite (https://github.com/jsonpath-standard/jsonpath-compliance-test-suite), the test suite of RFC 9535, as a
- * regression test.
+ * Runs the JSONPath Compliance Test Suite (https://github.com/jsonpath-standard/jsonpath-compliance-test-suite), the test suite of RFC 9535, as a regression
+ * test.
  *
- * Gatling's JsonPath doesn't pass every case: each failing case is listed in [[JsonPathComplianceSpec.ExpectedDeviations]] with the reason why. A case
- * fails the build when it deviates from the RFC without being listed, or when it's listed but now behaves differently, eg because a feature was
- * implemented: then, update the list.
+ * Gatling's JsonPath doesn't pass every case: each failing case is listed in [[JsonPathComplianceSpec.ExpectedDeviations]] with the reason why. A case fails
+ * the build when it deviates from the RFC without being listed, or when it's listed but now behaves differently, eg because a feature was implemented: then,
+ * update the list.
  *
  * The suite is copied in src/test/resources/jsonpath-compliance-test-suite, see the README there to upgrade it.
  */
@@ -70,9 +70,6 @@ object JsonPathComplianceSpec {
     case object DotNotationNames extends Deviation(Outcome.AcceptedInvalid)
 
     // not supported yet
-
-    /** Unions mixing names, indexes, slices, wildcards and filters. */
-    case object MixedUnions extends Deviation(Outcome.RejectedValid)
 
     /** Function extensions: length, count, match, search and value. */
     case object Functions extends Deviation(Outcome.RejectedValid)
@@ -191,24 +188,6 @@ object JsonPathComplianceSpec {
     Deviation.DotNotationNames -> Seq(
       "basic, name shorthand, hyphen",
       "basic, name shorthand, number",
-    ),
-    Deviation.MixedUnions -> Seq(
-      "basic, multiple selectors, index and slice",
-      "basic, multiple selectors, index and slice, overlapping",
-      "basic, multiple selectors, multiple wildcards",
-      "basic, multiple selectors, name and index, array data",
-      "basic, multiple selectors, name and index, object data",
-      "basic, multiple selectors, wildcard and index",
-      "basic, multiple selectors, wildcard and name",
-      "basic, multiple selectors, wildcard and slice",
-      "filter, multiple selectors",
-      "filter, multiple selectors, comparison",
-      "filter, multiple selectors, comparison filter, index and slice",
-      "filter, multiple selectors, filter and index",
-      "filter, multiple selectors, filter and slice",
-      "filter, multiple selectors, filter and wildcard",
-      "filter, multiple selectors, overlapping",
-      "filter, non-singular existence, multiple",
     ),
     Deviation.Functions -> Seq(
       "filter, equals, empty node list and special nothing",
@@ -331,9 +310,9 @@ object JsonPathComplianceSpec {
     val json = testCase.json
     val invalid = json.path("invalid_selector").asBoolean(false)
     JsonPath.compile(json.get("selector").asText) match {
-      case Left(_) => if (invalid) Outcome.Pass else Outcome.RejectedValid
+      case Left(_)             => if (invalid) Outcome.Pass else Outcome.RejectedValid
       case Right(_) if invalid => Outcome.AcceptedInvalid
-      case Right(path) =>
+      case Right(path)         =>
         val actual = path.query(json.get("document")).toVector
         val alternatives = if (json.has("result")) Seq(nodes(json.get("result"))) else nodes(json.get("results")).map(nodes)
         if (alternatives.contains(actual)) {

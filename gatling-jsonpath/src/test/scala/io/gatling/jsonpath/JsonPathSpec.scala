@@ -973,7 +973,7 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.compile("$.a&b") shouldBe Symbol("left")
     JsonPath.compile("$.a|b") shouldBe Symbol("left")
     JsonPath.compile("$.a,b") shouldBe Symbol("left")
-    JsonPath.compile("$[?@.a,?@.b]") shouldBe Symbol("left")
+    JsonPath.query("$[?@.a,?@.b]", parseJson("""[{"a": 1}, {"b": 2}]""")) should findOrderedElements(parseJson("""{"a": 1}"""), parseJson("""{"b": 2}"""))
   }
 
   it should "still accept names starting with @ or $" in {
@@ -1248,6 +1248,7 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.compile("$[?(@.a[0:2] == 2)]") shouldBe error
     JsonPath.compile("$[?(@.a[0,1] == 2)]") shouldBe error
     JsonPath.compile("$[?(@['a','b'] == 2)]") shouldBe error
+    JsonPath.compile("$[?(@['a',0] == 2)]") shouldBe error
     JsonPath.compile("$[?(@.a == 1 && $..b == 2)]") shouldBe error
     JsonPath.compile("$[?(@.a == $..[?(@.b)].c)]") shouldBe error
   }
@@ -1526,6 +1527,34 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
   it should "select nothing in scalars" in {
     JsonPath.query("$..[0]", parseJson("1")) should findOrderedElements()
     JsonPath.query("$..['a']", parseJson("\"a\"")) should findOrderedElements()
+  }
+
+  "Mixed unions" should "select the nodes of each selector, in the order of the selectors" in {
+    val array = parseJson("""[{"a": 1}, {"b": 2}, {"a": 3}]""")
+    JsonPath.query("$[2,'a',0:2]", array) should findOrderedElements(parseJson("""{"a": 3}"""), parseJson("""{"a": 1}"""), parseJson("""{"b": 2}"""))
+    JsonPath.query("$[?(@.b),0]", array) should findOrderedElements(parseJson("""{"b": 2}"""), parseJson("""{"a": 1}"""))
+    JsonPath.query("$[?@.a == 3, ?@.a]", array) should findOrderedElements(parseJson("""{"a": 3}"""), parseJson("""{"a": 1}"""), parseJson("""{"a": 3}"""))
+    JsonPath.query("$[*,-1]", parseJson("[1, 2]")) should findOrderedElements(int(1), int(2), int(2))
+    JsonPath.query("$['b',*]", parseJson("""{"a": 1, "b": 2}""")) should findOrderedElements(int(2), int(1), int(2))
+    JsonPath.query("$[0:1,1:2]", parseJson("[1, 2]")) should findOrderedElements(int(1), int(2))
+  }
+
+  they should "be followed by other segments" in {
+    JsonPath.query("$[0,'a'].b", parseJson("""[{"b": 1}]""")) should findOrderedElements(int(1))
+    JsonPath.query("$['a',0].b", parseJson("""{"a": {"b": 1}}""")) should findOrderedElements(int(1))
+  }
+
+  they should "be supported in existence tests" in {
+    JsonPath.query("$[?@[0,'a']]", parseJson("""[[1], {"a": 1}, {"b": 1}, []]""")) should findOrderedElements(parseJson("[1]"), parseJson("""{"a": 1}"""))
+  }
+
+  they should "be supported after `..`, in a single depth-first pass" in {
+    JsonPath.query("$..['a',0]", parseJson("""{"a": [1, {"a": 2}]}""")) should findOrderedElements(parseJson("""[1, {"a": 2}]"""), int(1), int(2))
+    JsonPath.query("$..[1,*]", parseJson("[[1, 2]]")) should findOrderedElements(parseJson("[1, 2]"), int(1), int(2), int(2))
+  }
+
+  they should "not support filters after `..`" in {
+    JsonPath.compile("$..[?(@.a),0]") shouldBe Left(JPError("Filters can't be mixed with other selectors after `..`"))
   }
 
   "Recursive wildcard" should "select the descendants but not the node itself" in {

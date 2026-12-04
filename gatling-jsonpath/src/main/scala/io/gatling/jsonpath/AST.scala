@@ -55,6 +55,23 @@ object AST {
 
   final case class RecursiveArrayAccess(accessor: ArrayAccessor) extends PathToken
 
+  /**
+   * Several selectors mixed in the same brackets, eg `['a',1]` or `[?(@.a),1:]`: the nodes selected by each selector, in the order of the selectors, as in RFC
+   * 9535 §2.5.1.2. Unions of names only or of indexes only are parsed as [[MultiField]] and [[ArrayRandomAccess]].
+   *
+   * @param selectors
+   *   [[Field]], [[AnyField]], [[ArrayRandomAccess]] with a single index, [[ArraySlice]] or [[FilterToken]]
+   */
+  final case class Union(selectors: List[PathToken]) extends PathToken
+
+  /**
+   * Several selectors mixed in the same brackets after `..`, eg `..['a',1]`.
+   *
+   * @param selectors
+   *   [[Field]], [[AnyField]], [[ArrayRandomAccess]] with a single index or [[ArraySlice]], filters aren't supported
+   */
+  final case class RecursiveUnion(selectors: List[PathToken]) extends PathToken
+
   // JsonPath Filter AST //////////////////////////////////////////////
 
   case object CurrentNode extends PathToken

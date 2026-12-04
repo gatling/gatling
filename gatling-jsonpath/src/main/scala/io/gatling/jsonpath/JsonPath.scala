@@ -54,6 +54,7 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
       case _            => Iterator.single(node)
     }
 
+  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
   private[this] def walk1(node: JsonNode, queryHead: PathToken, queryTail: List[PathToken]): Iterator[JsonNode] =
     queryHead match {
       case RootNode => walk(rootNode, queryTail)
@@ -103,6 +104,11 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
 
       case RecursiveArrayAccess(accessor) =>
         recursiveSelect(node, selectedPositions(accessor)).flatMap(walk(_, queryTail))
+
+      case Union(selectors) => selectors.iterator.flatMap(walk1(node, _, queryTail))
+
+      case RecursiveUnion(selectors) =>
+        recursiveSelect(node, selectedByUnion(selectors.map(selectedChildren))).flatMap(walk(_, queryTail))
 
       case RecursiveFilterToken(filterToken) => new RecursiveDataIterator(node).flatMap(applyFilter(_, filterToken)).flatMap(walk(_, queryTail))
 
@@ -170,6 +176,20 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
         Map.empty
       }
   }
+
+  private[this] def selectedChildren(selector: PathToken): JsonNode => Map[Int, Int] =
+    selector match {
+      case Field(name)             => selectedNames(name :: Nil)
+      case accessor: ArrayAccessor => selectedPositions(accessor)
+      case AnyField                => node => Iterator.range(0, node.size).map(_ -> 1).toMap
+      case _                       => _ => Map.empty
+    }
+
+  private[this] def selectedByUnion(selectedCounts: List[JsonNode => Map[Int, Int]]): JsonNode => Map[Int, Int] =
+    node =>
+      selectedCounts.foldLeft(Map.empty[Int, Int]) { (acc, counts) =>
+        counts(node).foldLeft(acc) { case (merged, (position, count)) => merged.updated(position, merged.getOrElse(position, 0) + count) }
+      }
 
   private[this] def selectedPositions(accessor: ArrayAccessor): JsonNode => Map[Int, Int] =
     node =>

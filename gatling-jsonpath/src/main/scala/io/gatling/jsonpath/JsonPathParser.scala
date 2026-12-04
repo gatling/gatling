@@ -286,6 +286,30 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
         | arrayAccessors ^^ RecursiveArrayAccess
     )
 
+  /// unions parsers ///////////////////////////////////////////////////////
+
+  // the selectors that can be mixed in a union, only tried once the more specific parsers for names only, indexes only, a slice or a filter have failed
+  private def unionSelector: Parser[PathToken] =
+    quotedValue ^^ Field |
+      "*" ^^^ AnyField |
+      "?" ~> logicalOrExpression |
+      arraySlicePartial |
+      arraySlice |
+      number ^^ (index => ArrayRandomAccess(index :: Nil))
+
+  private def unionSelectors: Parser[List[PathToken]] = "[" ~> rep1sep(unionSelector, ",") <~ "]"
+
+  private def union: Parser[Union] = unionSelectors ^^ Union
+
+  private def recursiveUnion: Parser[RecursiveUnion] =
+    ".." ~> unionSelectors >> { selectors =>
+      if (selectors.exists(_.isInstanceOf[FilterToken])) {
+        err("Filters can't be mixed with other selectors after `..`")
+      } else {
+        success(RecursiveUnion(selectors))
+      }
+    }
+
   private def anyChild: Parser[FieldAccessor] = (".*" | "[" ~ "*" ~ "]") ^^^ AnyField
 
   private def recursiveAny: Parser[FieldAccessor] = "..*" ^^^ RecursiveAnyField
@@ -304,7 +328,7 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   private def childAccess = fieldAccessors | arrayAccessors
 
-  private[jsonpath] def pathSequence: Parser[List[PathToken]] = rep(childAccess | subscriptFilter)
+  private[jsonpath] def pathSequence: Parser[List[PathToken]] = rep(childAccess | subscriptFilter | recursiveUnion | union)
 
   private[jsonpath] def root: Parser[PathToken] = "$" ^^^ RootNode
 
