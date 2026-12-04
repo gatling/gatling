@@ -1092,7 +1092,6 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
 
   it should "allow to get everything" in {
     JsonPath.query("$..*", goessnerJson) should findElements(
-      goessnerJson,
       parseJson(allStore),
       parseJson(bicycle),
       text("red"),
@@ -1151,6 +1150,14 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
       int(4)
     )
     JsonPath.query("$..a", parseJson("""{"a": [{"a": 1}, 2]}""")) should findOrderedElements(parseJson("""[{"a": 1}, 2]"""), int(1))
+  }
+
+  "Recursive wildcard" should "select the descendants but not the node itself" in {
+    JsonPath.query("$..*", parseJson("""{"a": {"b": 1}}""")) should findOrderedElements(parseJson("""{"b": 1}"""), int(1))
+    JsonPath.query("$..*", parseJson("[[1]]")) should findOrderedElements(parseJson("[1]"), int(1))
+    JsonPath.query("$.a..*", parseJson("""{"a": {"b": 1}}""")) should findOrderedElements(int(1))
+    JsonPath.query("$..*", parseJson("1")) should findOrderedElements()
+    JsonPath.query("$..*", parseJson("{}")) should findOrderedElements()
   }
 
   "Recursive" should "honor filters directly on root" in {

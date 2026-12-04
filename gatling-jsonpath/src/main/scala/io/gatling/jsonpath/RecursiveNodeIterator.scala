@@ -21,7 +21,7 @@ import java.{ util => ju }
 import com.fasterxml.jackson.databind.JsonNode
 
 /**
- * Collect all nodes
+ * Collect all the descendants of the root, not the root itself
  * @param root
  *   the tree root
  *
@@ -36,6 +36,13 @@ final class RecursiveNodeIterator(root: JsonNode) extends RecursiveIterator[ju.I
       stack = stack.tail
     }
   }
+
+  override protected def visitRoot(root: JsonNode): Unit =
+    if (root.size > 0) {
+      val it = root.elements
+      stack = it :: stack
+      visit(it)
+    }
 
   override protected def visitNode(node: JsonNode): Unit = {
     if (node.size > 0) {

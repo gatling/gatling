@@ -31,6 +31,8 @@ private[jsonpath] abstract class RecursiveIterator[T](root: JsonNode) extends Ab
 
   protected def visitNode(node: JsonNode): Unit
 
+  protected def visitRoot(root: JsonNode): Unit = visitNode(root)
+
   protected def visit(t: T): Unit
 
   override def hasNext: Boolean =
@@ -39,7 +41,7 @@ private[jsonpath] abstract class RecursiveIterator[T](root: JsonNode) extends Ab
       if (stack == null) {
         // first access
         stack = Nil
-        visitNode(root)
+        visitRoot(root)
       } else {
         // resuming
         while (!pause && stack.nonEmpty) {
