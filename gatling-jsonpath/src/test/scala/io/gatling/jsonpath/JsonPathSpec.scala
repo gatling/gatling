@@ -1208,6 +1208,49 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$[?(1e2 == @.a)]", json) should findOrderedElements(parseJson("""{"a": 100}"""))
   }
 
+  "Comparisons" should "reject queries that may select more than one node" in {
+    val error = Left(
+      JPError(
+        "Queries with wildcards, slices, unions or descendant segments may select several nodes and can't be compared. " +
+          "To test if any of the nodes matches, use a filter in an existence test instead, eg `@.tags[?(@ == 'x')]` instead of `@.tags[*] == 'x'`"
+      )
+    )
+    JsonPath.compile("$[?(@.a[*] == 2)]") shouldBe error
+    JsonPath.compile("$[?(2 == @.a[*])]") shouldBe error
+    JsonPath.compile("$[?(@.a == @.b.*)]") shouldBe error
+    JsonPath.compile("$[?(@..a == 2)]") shouldBe error
+    JsonPath.compile("$[?(@.a[0:2] == 2)]") shouldBe error
+    JsonPath.compile("$[?(@.a[0,1] == 2)]") shouldBe error
+    JsonPath.compile("$[?(@['a','b'] == 2)]") shouldBe error
+    JsonPath.compile("$[?(@.a == 1 && $..b == 2)]") shouldBe error
+    JsonPath.compile("$[?(@.a == $..[?(@.b)].c)]") shouldBe error
+  }
+
+  they should "suggest an existence test with a filter instead, to test if any of the nodes matches" in {
+    JsonPath.query("$[?(@.tags[?(@ == 'x')])]", parseJson("""[{"tags": ["y", "x"]}, {"tags": ["y"]}]""")) should findOrderedElements(
+      parseJson("""{"tags": ["y", "x"]}""")
+    )
+  }
+
+  // beyond RFC 9535, which rejects filters in comparisons
+  they should "accept queries with filters, comparing the first node they select" in {
+    val json = parseJson("""{"items": [{"id": 1, "name": "foo"}, {"id": 2, "name": "bar"}], "orders": [{"item": 2}, {"item": 1}]}""")
+    JsonPath.query("$.orders[?(@.item == $.items[?(@.name == 'foo')].id)]", json) should findOrderedElements(parseJson("""{"item": 1}"""))
+    JsonPath.query("$.orders[?($.items[?(@.name == 'bar')].id == @.item)]", json) should findOrderedElements(parseJson("""{"item": 2}"""))
+    JsonPath.query("$.orders[?(@.item == $.items[?(@.id > 0)].id)]", json) should findOrderedElements(parseJson("""{"item": 1}"""))
+  }
+
+  they should "accept queries made of names and single indexes" in {
+    val json = parseJson("""[{"a": [{"b": 1}]}, {"a": [{"b": 2}]}]""")
+    JsonPath.query("$[?(@.a[0].b == 1)]", json) should findOrderedElements(parseJson("""{"a": [{"b": 1}]}"""))
+    JsonPath.query("$[?(@['a'][-1]['b'] == 2)]", json) should findOrderedElements(parseJson("""{"a": [{"b": 2}]}"""))
+    JsonPath.query("$[?(@.a[0].b == $[0].a[0].b)]", json) should findOrderedElements(parseJson("""{"a": [{"b": 1}]}"""))
+  }
+
+  they should "still accept any query in an existence test" in {
+    JsonPath.query("$[?(@.a[*])]", parseJson("""[{"a": [1]}, {"a": []}]""")) should findOrderedElements(parseJson("""{"a": [1]}"""))
+  }
+
   "`null` elements" should "be correctly handled" in {
     //    val fooNull = parseJson("""{"foo":null}""")
     //    JsonPath.query("$.foo", fooNull) should findElements(NullNode.instance)

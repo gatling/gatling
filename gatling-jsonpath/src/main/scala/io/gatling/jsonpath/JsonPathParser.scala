@@ -188,15 +188,45 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   private def subQuery: Parser[SubQuery] =
     (current | root) ~ pathSequence ^^ { case c ~ ps => SubQuery(c :: ps) }
 
+  // RFC 9535 §2.3.5.1: only singular queries, that select at most one node, can be compared
+  /**
+   * RFC 9535 §2.3.5.1 only allows comparing singular queries, made of names and single indexes, which select at most one node. Other queries are compared by
+   * the first node they select, so wildcards, slices, unions and descendant segments are rejected, as the result would depend on the order of the nodes.
+   *
+   * WARNING: this goes beyond RFC 9535, which also rejects filters. Gatling allows queries with filters, comparing the first node they select, so that a value
+   * can be compared with one found elsewhere in the document, eg `@.id == $.items[?(@.name == 'foo')].id`, which the RFC has no way to express.
+   */
+  private def isComparable(value: FilterValue): Boolean =
+    value match {
+      case SubQuery(_ :: tail) =>
+        tail.forall {
+          case Field(_)                    => true
+          case ArrayRandomAccess(_ :: Nil) => true
+          case _: FilterToken              => true
+          case _                           => false
+        }
+      case _ => true
+    }
+
+  private def comparison(op: ComparisonOperator, lhs: FilterValue, rhs: FilterValue): Parser[FilterToken] =
+    if (isComparable(lhs) && isComparable(rhs)) {
+      success(ComparisonFilter(op, lhs, rhs))
+    } else {
+      err(
+        "Queries with wildcards, slices, unions or descendant segments may select several nodes and can't be compared. " +
+          "To test if any of the nodes matches, use a filter in an existence test instead, eg `@.tags[?(@ == 'x')]` instead of `@.tags[*] == 'x'`"
+      )
+    }
+
   private def expression1: Parser[FilterToken] =
-    subQuery ~ (comparisonOperator ~ (subQuery | value)).? ^^ {
-      case subq1 ~ None         => HasFilter(subq1)
-      case lhs ~ Some(op ~ rhs) => ComparisonFilter(op, lhs, rhs)
+    subQuery ~ (comparisonOperator ~ (subQuery | value)).? >> {
+      case subq1 ~ None         => success(HasFilter(subq1))
+      case lhs ~ Some(op ~ rhs) => comparison(op, lhs, rhs)
     }
 
   private def expression2: Parser[FilterToken] =
-    value ~ comparisonOperator ~ subQuery ^^ { case lhs ~ op ~ rhs =>
-      ComparisonFilter(op, lhs, rhs)
+    value ~ comparisonOperator ~ subQuery >> { case lhs ~ op ~ rhs =>
+      comparison(op, lhs, rhs)
     }
 
   private def expression: Parser[FilterToken] = expression1 | expression2
