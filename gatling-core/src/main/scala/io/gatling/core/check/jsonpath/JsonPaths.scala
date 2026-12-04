@@ -37,8 +37,8 @@ final class JsonPaths(cacheMaxCapacity: Long) {
     compileJsonPath(expression).map(_.query(json).collect(JsonFilter[X].filter))
 
   /**
-   * The parts of the document the expression reads, None if it may read anything. Only supports paths following fields and single non-negative indexes from the
-   * root, eg `$.meta.code` or `$.data[0].id`.
+   * The parts of the document the expression reads, None if it may read anything. Only supports paths following fields, single non-negative indexes and
+   * wildcards from the root, eg `$.meta.code`, `$.data[0].id` or `$.data[*].id`.
    */
   private[gatling] def subset(expression: String): Option[JsonSubset] =
     compileJsonPath(expression).toOption.flatMap { jsonPath =>
@@ -47,7 +47,7 @@ final class JsonPaths(cacheMaxCapacity: Long) {
           val segments = tokens.map {
             case AST.Field(name)                                   => Some(JsonSubset.Segment.Field(name))
             case AST.ArrayRandomAccess(index :: Nil) if index >= 0 => Some(JsonSubset.Segment.Index(index))
-            case AST.ArraySlice.All                                => Some(JsonSubset.Segment.AllElements)
+            case AST.AnyField | AST.ArraySlice.All                 => Some(JsonSubset.Segment.AllElements)
             case _                                                 => None
           }
           if (segments.forall(_.isDefined)) JsonSubset(segments.flatten) else None

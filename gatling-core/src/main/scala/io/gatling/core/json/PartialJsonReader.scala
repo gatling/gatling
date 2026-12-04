@@ -25,9 +25,9 @@ import com.fasterxml.jackson.databind.node.{ ArrayNode, NullNode, ObjectNode }
  *   - only the values at the end of the paths are read as whole subtrees, all the other values are skipped without being decoded;
  *   - objects and arrays along the paths only contain the members the paths go through, array elements that are skipped before a needed one are replaced with
  *     null so that indexes are preserved;
- *   - when all the elements of an array are needed, they're all kept, each one reduced to what the paths read in it;
- *   - the parsing stops as soon as all the values have been read, an array whose elements are all needed counting as read once it's closed, so the rest of the
- *     document is neither read nor validated;
+ *   - when all the elements of an array or all the member values of an object are needed, they're all kept, each one reduced to what the paths read in it;
+ *   - the parsing stops as soon as all the values have been read, a container whose elements are all needed counting as read once it's closed, so the rest of
+ *     the document is neither read nor validated;
  *   - if a key is duplicated, the first occurrence wins.
  */
 private[gatling] object PartialJsonReader {
@@ -53,8 +53,12 @@ private[gatling] object PartialJsonReader {
         value
       } else {
         parser.currentToken match {
-          case JsonToken.START_OBJECT => readObject(node, counting)
-          case JsonToken.START_ARRAY  =>
+          case JsonToken.START_OBJECT =>
+            node.allElements match {
+              case Some(all) => readAllMembers(node, all, counting)
+              case _         => readObject(node, counting)
+            }
+          case JsonToken.START_ARRAY =>
             node.allElements match {
               case Some(all) => readAllElements(node, all, counting)
               case _         => readArray(node, counting)
@@ -95,6 +99,25 @@ private[gatling] object PartialJsonReader {
         index += 1
       }
       array
+    }
+
+    // the number of members isn't known in advance, so the object has to be read until its end before the values it contains count as read
+    @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+    private def readAllMembers(node: JsonSubset.Node, all: JsonSubset.Node, counting: Boolean): ObjectNode = {
+      val obj = nodeFactory.objectNode
+      while (parser.nextToken() == JsonToken.FIELD_NAME) {
+        val name = parser.currentName
+        parser.nextToken()
+        if (obj.has(name)) {
+          parser.skipChildren()
+        } else {
+          obj.set[JsonNode](name, read(node.fieldsWithAllMembers.getOrElse(name, all), counting = false))
+        }
+      }
+      if (counting) {
+        remaining -= node.leafCount
+      }
+      obj
     }
 
     // the number of elements isn't known in advance, so the array has to be read until its end before the values it contains count as read

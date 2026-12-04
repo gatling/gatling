@@ -38,17 +38,19 @@ class JsonSubsetSpec extends AnyFlatSpecLike with Matchers {
 
   private def partial(json: String, subset: JsonSubset) = jsonParsers.safeParsePartial(stream(json), subset)
 
-  "JsonPaths.subset" should "support paths following fields, non-negative indexes and all the elements of arrays" in {
+  "JsonPaths.subset" should "support paths following fields, non-negative indexes and wildcards" in {
     jsonPaths.subset("$.meta.code") shouldBe subset(Field("meta"), Field("code"))
     jsonPaths.subset("$.data[0].id") shouldBe subset(Field("data"), Index(0), Field("id"))
     jsonPaths.subset("$['foo-bar'].code") shouldBe subset(Field("foo-bar"), Field("code"))
     jsonPaths.subset("$[2]") shouldBe subset(Index(2))
     jsonPaths.subset("$.data[*].id") shouldBe subset(Field("data"), AllElements, Field("id"))
     jsonPaths.subset("$[*].tags[*]") shouldBe subset(AllElements, Field("tags"), AllElements)
+    jsonPaths.subset("$.*") shouldBe subset(AllElements)
+    jsonPaths.subset("$.data.*.id") shouldBe subset(Field("data"), AllElements, Field("id"))
   }
 
   it should "not support paths that may read anything else" in {
-    for (path <- Seq("$", "$..id", "$.data[*]..id", "$.data[-1]", "$.data[0,1]", "$.data[0:2]", "$.data[?(@.id == 1)]", "$.*", "$['a','b']", "invalid[")) {
+    for (path <- Seq("$", "$..id", "$.data[*]..id", "$.data[-1]", "$.data[0,1]", "$.data[0:2]", "$.data[?(@.id == 1)]", "$['a','b']", "invalid[")) {
       withClue(path)(jsonPaths.subset(path) shouldBe None)
     }
   }
@@ -111,7 +113,8 @@ class JsonSubsetSpec extends AnyFlatSpecLike with Matchers {
     """{}""",
     """"root scalar"""",
     """{"data":[1,2,3,{"id":4}]}""",
-    """{"data":[{"tags":[{"x":1},{"y":2},{"x":3}]},{"id":5,"tags":"scalar"},{"tags":[[{"x":4}]]}],"meta":{"code":"AFTER"}}"""
+    """{"data":[{"tags":[{"x":1},{"y":2},{"x":3}]},{"id":5,"tags":"scalar"},{"tags":[[{"x":4}]]}],"meta":{"code":"AFTER"}}""",
+    """{"data":{"a":{"id":1,"tags":[{"x":1}]},"b":{"id":2}},"meta":{"x":{"code":"in object"},"code":"OK"}}"""
   )
 
   private val jsonPathExpressions =
@@ -133,7 +136,11 @@ class JsonSubsetSpec extends AnyFlatSpecLike with Matchers {
       "$.data[*].tags[0]",
       "$.data[*].tags[*].x",
       "$[*].id",
-      "$.meta[*].code"
+      "$.meta[*].code",
+      "$.meta.*",
+      "$.data.*.id",
+      "$.data.a.tags[0]",
+      "$[*]"
     )
 
   private val jmesPathExpressions =

@@ -91,11 +91,8 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   private def arrayPartial: Parser[ArrayAccessor] =
     arraySlicePartial | arrayRandomAccessPartial
 
-  private def arrayAll: Parser[ArraySlice] =
-    "*" ^^^ ArraySlice.All
-
   private[jsonpath] def arrayAccessors: Parser[ArrayAccessor] =
-    "[" ~> (arrayAll | arrayPartial | arraySlice) <~ "]"
+    "[" ~> (arrayPartial | arraySlice) <~ "]"
 
   /// filters parsers ///////////////////////////////////////////////////////
 
@@ -173,7 +170,7 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   private def recursiveField: Parser[FieldAccessor] =
     ".." ~> field ^^ RecursiveField
 
-  private def anyChild: Parser[FieldAccessor] = (".*" | "['*']" | """["*"]""") ^^^ AnyField
+  private def anyChild: Parser[FieldAccessor] = (".*" | "[" ~ "*" ~ "]" | "['*']" | """["*"]""") ^^^ AnyField
 
   private def recursiveAny: Parser[FieldAccessor] = "..*" ^^^ RecursiveAnyField
 

@@ -21,10 +21,10 @@ import scala.annotation.tailrec
 import io.gatling.core.check.PreparedSubset
 
 /**
- * The parts of a JSON document some checks read, as a tree of field names, array indexes and all the elements of arrays. The value at the end of each path is
- * needed as a whole, for example `$.meta` needs the whole `meta` object.
+ * The parts of a JSON document some checks read, as a tree of field names, array indexes and all the elements of containers. The value at the end of each path
+ * is needed as a whole, for example `$.meta` needs the whole `meta` object.
  *
- * Only built from paths that follow field names, non-negative array indexes and all the elements of arrays from the root, eg `$.meta.code`, `data[0].id` or
+ * Only built from paths that follow field names, non-negative array indexes and all the elements of containers from the root, eg `$.meta.code`, `data[0].id` or
  * `$.data[*].id`. The result of such a path only depends on the values found along it, so evaluating it against the partial tree built by [[PartialJsonReader]]
  * gives the same result as against the full tree.
  */
@@ -40,12 +40,14 @@ object JsonSubset {
   object Segment {
     final case class Field(name: String) extends Segment
     final case class Index(index: Int) extends Segment
+
+    /** All the elements of an array, or all the member values of an object. */
     case object AllElements extends Segment
   }
 
   /**
    * @param allElements
-   *   what's needed in every element of the array, if any
+   *   what's needed in every element of the array or in every member value of the object, if any
    */
   private[json] final case class Node(leaf: Boolean, fields: Map[String, Node], indexes: Map[Int, Node], allElements: Option[Node]) {
     @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
@@ -79,6 +81,10 @@ object JsonSubset {
     /** When all the elements of the array are needed, what's needed in the ones at some indexes, on top of [[allElements]]. */
     val indexesWithAllElements: Map[Int, Node] =
       allElements.fold(Map.empty[Int, Node])(all => indexes.map { case (index, node) => index -> node.merge(all) })
+
+    /** When all the member values of the object are needed, what's needed in the ones with some names, on top of [[allElements]]. */
+    val fieldsWithAllMembers: Map[String, Node] =
+      allElements.fold(Map.empty[String, Node])(all => fields.map { case (name, node) => name -> node.merge(all) })
   }
 
   private[json] object Node {

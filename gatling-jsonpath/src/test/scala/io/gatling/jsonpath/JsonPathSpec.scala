@@ -786,7 +786,7 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$['c d']", json) should findElements(text("e"))
     JsonPath.query("$.*", json) should findElements(text("a"), text("b"), text("e"))
     JsonPath.query("$['*']", json) should findElements(text("a"), text("b"), text("e"))
-    // Not supported syntax "$[*]" ... shouldn't that operator only apply on arrays ?
+    JsonPath.query("$[*]", json) should findElements(text("a"), text("b"), text("e"))
   }
 
   it should "work with test set 2" in {
@@ -856,8 +856,14 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     )
   }
 
+  it should "select the member values of an object with the bracket notation" in {
+    JsonPath.query("$[*]", parseJson("""{"a": 1, "b": 2}""")) should findOrderedElements(int(1), int(2))
+    JsonPath.query("$.store[*].color", goessnerJson) should findOrderedElements(text("red"))
+  }
+
   it should "select nothing in a scalar" in {
     JsonPath.query("$.*", parseJson("1")) should findOrderedElements()
+    JsonPath.query("$[*]", parseJson("1")) should findOrderedElements()
   }
 
   "Field accessors" should "work with a simple object" in {

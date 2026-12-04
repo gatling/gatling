@@ -97,17 +97,17 @@ class JsonPathParserSpec extends AnyFlatSpec with Matchers with ParsingMatchers 
 
   it should "work with array access on the root object" in {
     new JsonPathParser().parse("$[1]").get should be(RootNode :: ArrayRandomAccess(List(1)) :: Nil)
-    new JsonPathParser().parse("$[*]").get should be(RootNode :: ArraySlice.All :: Nil)
+    new JsonPathParser().parse("$[*]").get should be(RootNode :: AnyField :: Nil)
   }
 
   it should "work with array access on fields" in {
     parse(pathSequence, ".foo[1]").get should be(Field("foo") :: ArrayRandomAccess(List(1)) :: Nil)
-    parse(pathSequence, ".ñ1çölå$[*]").get should be(Field("ñ1çölå$") :: ArraySlice.All :: Nil)
+    parse(pathSequence, ".ñ1çölå$[*]").get should be(Field("ñ1çölå$") :: AnyField :: Nil)
   }
 
   it should "work with array access on subscript fields" in {
     parse(pathSequence, "['foo'][1]").get should be(Field("foo") :: ArrayRandomAccess(List(1)) :: Nil)
-    parse(pathSequence, "['ñ1çölå$'][*]").get should be(Field("ñ1çölå$") :: ArraySlice.All :: Nil)
+    parse(pathSequence, "['ñ1çölå$'][*]").get should be(Field("ñ1çölå$") :: AnyField :: Nil)
   }
 
   "Dot fields" should "get parsed properly" in {
@@ -154,7 +154,7 @@ class JsonPathParserSpec extends AnyFlatSpec with Matchers with ParsingMatchers 
         RootNode,
         Field("store"),
         Field("book"),
-        ArraySlice.All,
+        AnyField,
         Field("author")
       )
     )
@@ -164,8 +164,8 @@ class JsonPathParserSpec extends AnyFlatSpec with Matchers with ParsingMatchers 
     shouldParse("$..*", List(RootNode, RecursiveAnyField))
     shouldParse("$.*", List(RootNode, AnyField))
     shouldParse("$..book[2]", List(RootNode, RecursiveField("book"), ArrayRandomAccess(List(2))))
-    shouldParse("$.book[*]", List(RootNode, Field("book"), ArraySlice.All))
-    shouldParse("$..book[*]", List(RootNode, RecursiveField("book"), ArraySlice.All))
+    shouldParse("$.book[*]", List(RootNode, Field("book"), AnyField))
+    shouldParse("$..book[*]", List(RootNode, RecursiveField("book"), AnyField))
     shouldParse(
       "$.store['store']..book['book'][0].title..title['title'].*..*.book[*]..book[*]",
       List(
@@ -181,9 +181,9 @@ class JsonPathParserSpec extends AnyFlatSpec with Matchers with ParsingMatchers 
         AnyField,
         RecursiveAnyField,
         Field("book"),
-        ArraySlice.All,
+        AnyField,
         RecursiveField("book"),
-        ArraySlice.All
+        AnyField
       )
     )
   }
