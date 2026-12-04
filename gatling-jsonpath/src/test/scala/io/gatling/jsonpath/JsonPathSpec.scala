@@ -914,6 +914,13 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$[0][0].foo", json) should findOrderedElements(int(1))
   }
 
+  "Field accessors" should "support the empty name" in {
+    val json = parseJson("""{"": 1, "a": 2}""")
+    JsonPath.query("$['']", json) should findOrderedElements(int(1))
+    JsonPath.query("""$[""]""", json) should findOrderedElements(int(1))
+    JsonPath.query("$['', 'a']", json) should findOrderedElements(int(1), int(2))
+  }
+
   "Multi-fields accessors" should "be interpreted correctly" in {
     val json = parseJson("""{"menu":{"year":2013,"file":"open","options":[{"bold":true},{"font":"helvetica"},{"size":3}]}}""")
     JsonPath.query("$.menu['file','year']", json) should findElements(text("open"), int(2013))

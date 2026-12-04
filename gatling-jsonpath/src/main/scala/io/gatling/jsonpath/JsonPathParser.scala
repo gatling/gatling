@@ -46,8 +46,6 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   private val NumberRegex = """-?\d+""".r
   private val FieldRegex = """[^*.\[\]()=!<>\s]+""".r
-  private val SingleQuotedFieldRegex = """(\\.|[^'])+""".r
-  private val DoubleQuotedFieldRegex = """(\\.|[^"])+""".r
   private val SingleQuotedValueRegex = """(\\.|[^'])*""".r
   private val DoubleQuotedValueRegex = """(\\.|[^"])*""".r
   private val NumberValueRegex = """-?\d+(\.\d*)?""".r
@@ -58,11 +56,8 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   private def field: Parser[String] = FieldRegex
 
-  private def singleQuotedField = "'" ~> SingleQuotedFieldRegex <~ "'" ^^ (fastReplaceAll(_, "\\'", "'"))
-  private def doubleQuotedField = "\"" ~> DoubleQuotedFieldRegex <~ "\"" ^^ (fastReplaceAll(_, "\\\"", "\""))
   private def singleQuotedValue = "'" ~> SingleQuotedValueRegex <~ "'" ^^ (fastReplaceAll(_, "\\'", "'"))
   private def doubleQuotedValue = "\"" ~> DoubleQuotedValueRegex <~ "\"" ^^ (fastReplaceAll(_, "\\\"", "\""))
-  private def quotedField: Parser[String] = singleQuotedField | doubleQuotedField
   private def quotedValue: Parser[String] = singleQuotedValue | doubleQuotedValue
 
   /// array parsers /////////////////////////////////////////////////////////
@@ -158,7 +153,7 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
   /// child accessors parsers ///////////////////////////////////////////////
 
   private[jsonpath] def subscriptField: Parser[FieldAccessor] =
-    "[" ~> rep1sep(quotedField, ",") <~ "]" ^^ {
+    "[" ~> rep1sep(quotedValue, ",") <~ "]" ^^ {
       case f1 :: Nil => Field(f1)
       case fields    => MultiField(fields)
     }

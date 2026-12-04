@@ -57,6 +57,7 @@ class JsonPathParserSpec extends AnyFlatSpec with Matchers with ParsingMatchers 
 
   it should "support single quoted fields" in {
     parse(fieldAccessors, "['foo']") should beParsedAs(Field("foo"))
+    parse(fieldAccessors, "['']") should beParsedAs(Field(""))
     parse(fieldAccessors, """['I\'m happy']""") should beParsedAs(Field("I'm happy"))
   }
 
