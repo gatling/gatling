@@ -958,7 +958,13 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
 
   private val ten = parseJson("[1,2,3,4,5,6,7,8,9,10]")
 
-  "Array field slicing" should "work with random accessors" in {
+  "Array field slicing" should "select nothing when the step is 0" in {
+    val json = parseJson("[0, 1, 2, 3]")
+    JsonPath.query("$[1:3:0]", json) should findOrderedElements()
+    JsonPath.query("$[::0]", json) should findOrderedElements()
+  }
+
+  it should "work with random accessors" in {
     JsonPath.query("$[0]", goessnerJson) should findElements()
     JsonPath.query("$[0]", ten) should findOrderedElements(int(1))
     JsonPath.query("$[-1]", ten) should findOrderedElements(int(10))

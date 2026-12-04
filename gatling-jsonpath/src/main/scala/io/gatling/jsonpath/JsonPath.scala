@@ -92,7 +92,8 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
         }
 
       case ArraySlice(start, stop, step) =>
-        if (node.getNodeType == ARRAY) {
+        // a slice with a step of 0 selects nothing
+        if (node.getNodeType == ARRAY && step != 0) {
           sliceArray(node, start, stop, step).flatMap(walk(_, queryTail))
         } else {
           Iterator.empty
