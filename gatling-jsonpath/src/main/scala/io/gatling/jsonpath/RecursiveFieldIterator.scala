@@ -32,7 +32,7 @@ final case class VisitedArray(it: ju.Iterator[JsonNode]) extends VisitedIterator
 }
 
 /**
- * Collect all first nodes in a branch with a given name
+ * Collect all the nodes with a given name, including the ones nested in such a node, in document order
  * @param root
  *   the tree root
  * @param name
@@ -52,6 +52,8 @@ final class RecursiveFieldIterator(root: JsonNode, name: String) extends Recursi
       if (e.getKey == name) {
         nextNode = e.getValue
         pause = true
+        // resume with the descendants of the matched node
+        push(e.getValue)
       } else {
         visitNode(e.getValue)
       }
@@ -70,16 +72,16 @@ final class RecursiveFieldIterator(root: JsonNode, name: String) extends Recursi
     }
   }
 
-  protected def visitNode(node: JsonNode): Unit =
+  private def push(node: JsonNode): Unit =
     node.getNodeType match {
-      case OBJECT =>
-        val it = node.properties.iterator
-        stack = VisitedObject(it) :: stack
-        visitObject(it)
-      case ARRAY =>
-        val it = node.elements
-        stack = VisitedArray(it) :: stack
-        visitArray(it)
-      case _ =>
+      case OBJECT => stack = VisitedObject(node.properties.iterator) :: stack
+      case ARRAY  => stack = VisitedArray(node.elements) :: stack
+      case _      =>
+    }
+
+  protected def visitNode(node: JsonNode): Unit =
+    if (node.isContainerNode) {
+      push(node)
+      visit(stack.head)
     }
 }

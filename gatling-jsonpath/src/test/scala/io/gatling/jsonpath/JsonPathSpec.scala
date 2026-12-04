@@ -1143,6 +1143,16 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     )
   }
 
+  "Recursive field" should "select the nodes nested in a selected node" in {
+    JsonPath.query("$..a", parseJson("""{"a": {"a": 1}}""")) should findOrderedElements(parseJson("""{"a": 1}"""), int(1))
+    JsonPath.query("$..a", parseJson("""[{"a": {"b": {"a": 3}}}, {"a": 4}]""")) should findOrderedElements(
+      parseJson("""{"b": {"a": 3}}"""),
+      int(3),
+      int(4)
+    )
+    JsonPath.query("$..a", parseJson("""{"a": [{"a": 1}, 2]}""")) should findOrderedElements(parseJson("""[{"a": 1}, 2]"""), int(1))
+  }
+
   "Recursive" should "honor filters directly on root" in {
     JsonPath.query("$[?(@.id==19434 && @.foo==1)].foo", parseJson(json)) should findOrderedElements(int(1))
   }
