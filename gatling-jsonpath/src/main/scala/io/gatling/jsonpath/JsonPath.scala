@@ -22,8 +22,8 @@ import scala.math.abs
 import io.gatling.jsonpath.AST._
 
 import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.node.{ IntNode, MissingNode }
 import com.fasterxml.jackson.databind.node.JsonNodeType._
-import com.fasterxml.jackson.databind.node.MissingNode
 
 final case class JPError(reason: String)
 
@@ -118,23 +118,37 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
     }
 
   private[this] def applyFilter(currentNode: JsonNode, filterToken: FilterToken): Iterator[JsonNode] = {
-    // a sub query that selects nothing resolves to a MissingNode, which comparison operators handle
-    def resolveSubQuery(node: JsonNode, subQuery: List[PathToken], nextOp: JsonNode => Boolean): Boolean = {
-      val it = walk(node, subQuery)
-      nextOp(if (it.hasNext) it.next() else MissingNode.getInstance)
+    def first(it: Iterator[JsonNode]): JsonNode = if (it.hasNext) it.next() else MissingNode.getInstance
+
+    // a query or a function that selects nothing resolves to a MissingNode, which comparison operators handle
+    @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+    def evaluateValue(node: JsonNode, value: FilterValue): JsonNode =
+      value match {
+        case FilterDirectValue(valueNode)  => valueNode
+        case SubQuery(subQuery)            => first(walk(node, subQuery))
+        case LengthFunction(arg)           => JsonPathFunctions.length(evaluateValue(node, arg))
+        case CountFunction(SubQuery(path)) => IntNode.valueOf(walk(node, path).size)
+        case ValueFunction(SubQuery(path)) =>
+          val it = walk(node, path)
+          val firstNode = first(it)
+          if (it.hasNext) MissingNode.getInstance else firstNode
+      }
+
+    def regexMatches(node: JsonNode, function: RegexFunction): Boolean = {
+      val subject = evaluateValue(node, function.subject)
+      subject.isTextual && {
+        val pattern = function.regex match {
+          case FilterDirectValue(_) => function.literalPattern
+          case regex                =>
+            val regexNode = evaluateValue(node, regex)
+            if (regexNode.isTextual) IRegexp.compile(regexNode.textValue) else None
+        }
+        pattern.exists { p =>
+          val matcher = p.matcher(subject.textValue)
+          if (function.fullMatch) matcher.matches() else matcher.find()
+        }
+      }
     }
-
-    def applyBinaryOpWithResolvedLeft(node: JsonNode, op: ComparisonOperator, lhsNode: JsonNode, rhs: FilterValue): Boolean =
-      rhs match {
-        case FilterDirectValue(valueNode) => op(lhsNode, valueNode)
-        case SubQuery(subQuery)           => resolveSubQuery(node, subQuery, op(lhsNode, _))
-      }
-
-    def applyBinaryOp(node: JsonNode, op: ComparisonOperator, lhs: FilterValue, rhs: FilterValue): Boolean =
-      lhs match {
-        case FilterDirectValue(valueNode) => applyBinaryOpWithResolvedLeft(node, op, valueNode, rhs)
-        case SubQuery(subQuery)           => resolveSubQuery(node, subQuery, applyBinaryOpWithResolvedLeft(node, op, _, rhs))
-      }
 
     // WARNING: this deviates from RFC 9535 on purpose. A filter applied to an object tests the object itself, eg `$.data[?(@.status == 'OK')]` selects
     // `data` if its status is OK, while the RFC tests its member values. To filter the member values of an object, eg an object used as a map, use
@@ -153,7 +167,10 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
           walk(node, subQuery.path).hasNext
 
         case ComparisonFilter(op, lhs, rhs) =>
-          applyBinaryOp(node, op, lhs, rhs)
+          op(evaluateValue(node, lhs), evaluateValue(node, rhs))
+
+        case function: RegexFunction =>
+          regexMatches(node, function)
 
         case BooleanFilter(op, filter1, filter2) =>
           val f1 = evaluateFilter(node, filter1)
@@ -252,4 +269,13 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
     else
       fromStartToEnd.zipWithIndex.collect { case (index, position) if position % absStep == 0 => index }
   }
+}
+
+private object JsonPathFunctions {
+  def length(node: JsonNode): JsonNode =
+    node.getNodeType match {
+      case STRING         => IntNode.valueOf(node.textValue.codePointCount(0, node.textValue.length))
+      case ARRAY | OBJECT => IntNode.valueOf(node.size)
+      case _              => MissingNode.getInstance
+    }
 }

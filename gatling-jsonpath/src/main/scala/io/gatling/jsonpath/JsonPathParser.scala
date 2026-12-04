@@ -208,32 +208,86 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
       case _ => true
     }
 
-  private def comparison(op: ComparisonOperator, lhs: FilterValue, rhs: FilterValue): Parser[FilterToken] =
-    if (isComparable(lhs) && isComparable(rhs)) {
-      success(ComparisonFilter(op, lhs, rhs))
-    } else {
-      err(
-        "Queries with wildcards, slices, unions or descendant segments may select several nodes and can't be compared. " +
-          "To test if any of the nodes matches, use a filter in an existence test instead, eg `@.tags[?(@ == 'x')]` instead of `@.tags[*] == 'x'`"
-      )
+  private val NonSingularQueryMessage =
+    "Queries with wildcards, slices, unions or descendant segments may select several nodes and can't be compared. " +
+      "To test if any of the nodes matches, use a filter in an existence test instead, eg `@.tags[?(@ == 'x')]` instead of `@.tags[*] == 'x'`"
+
+  private def comparableValue(token: AstToken): Either[String, FilterValue] =
+    token match {
+      case value: FilterValue           => if (isComparable(value)) Right(value) else Left(NonSingularQueryMessage)
+      case function: FunctionExpression => Left(s"The result of ${function.name}() can't be compared")
+      case other                        => Left(s"$other can't be compared")
     }
 
-  private def expression1: Parser[FilterToken] =
-    subQuery ~ (comparisonOperator ~ (subQuery | value)).? >> {
-      case subq1 ~ None         => success(HasFilter(subq1))
+  private def comparison(op: ComparisonOperator, lhs: AstToken, rhs: AstToken): Parser[FilterToken] =
+    (for {
+      l <- comparableValue(lhs)
+      r <- comparableValue(rhs)
+    } yield ComparisonFilter(op, l, r)).fold(err, success)
+
+  /// function extensions parsers (RFC 9535 §2.4) ///////////////////////////
+
+  // no whitespace is allowed between the name of a function and the opening parenthesis
+  private val FunctionNameRegex = """[a-z][a-z0-9_]*(?=\()""".r
+
+  // the parameters that take a value accept the same queries as comparisons, see isComparable
+  private def valueArgument(function: String, arg: AstToken): Either[String, FilterValue] =
+    arg match {
+      case value: FilterValue if isComparable(value) => Right(value)
+      case _                                         =>
+        Left(s"The arguments of $function() must be literals, queries that select at most one node, or the result of length(), count() or value()")
+    }
+
+  private def nodesArgument(function: String, arg: AstToken): Either[String, SubQuery] =
+    arg match {
+      case query: SubQuery => Right(query)
+      case _               => Left(s"The argument of $function() must be a query")
+    }
+
+  private def function(name: String, args: List[AstToken]): Parser[FunctionExpression] =
+    ((name, args) match {
+      case ("length", arg :: Nil)                        => valueArgument(name, arg).map(LengthFunction)
+      case ("count", arg :: Nil)                         => nodesArgument(name, arg).map(CountFunction)
+      case ("value", arg :: Nil)                         => nodesArgument(name, arg).map(ValueFunction)
+      case ("match" | "search", subject :: regex :: Nil) =>
+        for {
+          s <- valueArgument(name, subject)
+          r <- valueArgument(name, regex)
+        } yield RegexFunction(name == "match", s, r)
+      case ("length" | "count" | "value", _) => Left(s"$name() takes 1 argument")
+      case ("match" | "search", _)           => Left(s"$name() takes 2 arguments")
+      case _                                 => Left(s"Unknown function $name(), the supported functions are length(), count(), match(), search() and value()")
+    }).fold(err, success)
+
+  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+  private def functionArgument: Parser[AstToken] = functionExpression | value | subQuery
+
+  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+  private def functionExpression: Parser[FunctionExpression] =
+    FunctionNameRegex ~ ("(" ~> repsep(functionArgument, ",") <~ ")") >> { case name ~ args => function(name, args) }
+
+  /// logical expressions parsers ///////////////////////////////////////////
+
+  // a test: an existence test or a function returning a logical value, ie match() or search()
+  private def test(token: AstToken): Parser[FilterToken] =
+    token match {
+      case query: SubQuery              => success(HasFilter(query))
+      case filter: FilterToken          => success(filter)
+      case function: FunctionExpression => err(s"The result of ${function.name}() must be compared")
+      case _                            => err("Literals must be compared")
+    }
+
+  private def comparable: Parser[AstToken] = functionExpression | subQuery | value
+
+  private def expression: Parser[FilterToken] =
+    comparable ~ (comparisonOperator ~ comparable).? >> {
       case lhs ~ Some(op ~ rhs) => comparison(op, lhs, rhs)
+      case token ~ None         => test(token)
     }
-
-  private def expression2: Parser[FilterToken] =
-    value ~ comparisonOperator ~ subQuery >> { case lhs ~ op ~ rhs =>
-      comparison(op, lhs, rhs)
-    }
-
-  private def expression: Parser[FilterToken] = expression1 | expression2
 
   // RFC 9535 §2.3.5.1: `!` negates an existence test or a parenthesized expression, `&&` takes precedence over `||`
 
-  private def notExistenceTest: Parser[FilterToken] = "!" ~> subQuery ^^ (query => NotFilter(HasFilter(query)))
+  private def notExistenceTest: Parser[FilterToken] = "!" ~> (functionExpression | subQuery) >> test ^^ NotFilter
 
   @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
   private def parenthesizedExpression: Parser[FilterToken] =

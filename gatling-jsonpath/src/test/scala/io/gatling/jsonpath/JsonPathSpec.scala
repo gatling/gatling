@@ -1364,6 +1364,115 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$[?($ == $)]", json) should findOrderedElements(int(1), nullNode, bool(true), parseJson("""{"a": "b"}"""), parseJson("[false]"))
   }
 
+  "length()" should "return the length of strings in Unicode characters, and the size of arrays and objects" in {
+    val json = parseJson("""["ab", "😀", [1, 2], {"a": 1, "b": 2}, 22, true, null]""")
+    JsonPath.query("$[?length(@) == 2]", json) should findOrderedElements(text("ab"), parseJson("[1, 2]"), parseJson("""{"a": 1, "b": 2}"""))
+    JsonPath.query("$[?length(@) == 1]", json) should findOrderedElements(text("😀"))
+  }
+
+  it should "return nothing for other values and missing nodes" in {
+    val json = parseJson("""[{"a": 1}, {"a": "x"}, {"b": "y"}]""")
+    JsonPath.query("$[?length(@.a) == length(@.b)]", json) should findOrderedElements(parseJson("""{"a": 1}"""))
+  }
+
+  it should "take literals and the result of other functions" in {
+    val json = parseJson("""[{"a": "x"}, {"a": "xyz"}]""")
+    JsonPath.query("$[?length(@.a) == length('abc')]", json) should findOrderedElements(parseJson("""{"a": "xyz"}"""))
+    JsonPath.query("$[?length(value(@.a)) == 1]", json) should findOrderedElements(parseJson("""{"a": "x"}"""))
+  }
+
+  "count()" should "return the number of nodes a query selects" in {
+    val json = parseJson("""[{"tags": ["a", "b"]}, {"tags": ["a"]}, {}]""")
+    JsonPath.query("$[?count(@.tags[*]) == 2]", json) should findOrderedElements(parseJson("""{"tags": ["a", "b"]}"""))
+    JsonPath.query("$[?count(@.tags[?@ == 'a']) == 1]", json) should findOrderedElements(
+      parseJson("""{"tags": ["a", "b"]}"""),
+      parseJson("""{"tags": ["a"]}""")
+    )
+    JsonPath.query("$[?count(@.tags) == 0]", json) should findOrderedElements(parseJson("{}"))
+  }
+
+  "value()" should "return the node a query selects, nothing if it selects none or several" in {
+    val json = parseJson("""[{"tags": ["a", "b"]}, {"tags": ["a"]}, {"tags": []}]""")
+    JsonPath.query("$[?value(@.tags[*]) == 'a']", json) should findOrderedElements(parseJson("""{"tags": ["a"]}"""))
+    JsonPath.query("$[?value(@.tags[*]) == value(@.missing)]", json) should findOrderedElements(
+      parseJson("""{"tags": ["a", "b"]}"""),
+      parseJson("""{"tags": []}""")
+    )
+  }
+
+  "match()" should "test if the whole string matches the regular expression" in {
+    val json = parseJson("""["abc", "xabc", "abcx", 1]""")
+    JsonPath.query("$[?match(@, 'a.c')]", json) should findOrderedElements(text("abc"))
+    JsonPath.query("$[?!match(@, 'a.c')]", json) should findOrderedElements(text("xabc"), text("abcx"), int(1))
+    JsonPath.query("$[?(match(@, 'x.*') || match(@, '.*x'))]", json) should findOrderedElements(text("xabc"), text("abcx"))
+  }
+
+  it should "take a regular expression from the document" in {
+    val json = parseJson("""{"regex": "a.c", "values": ["abc", "xabc"]}""")
+    JsonPath.query("$.values[?match(@, $.regex)]", json) should findOrderedElements(text("abc"))
+  }
+
+  it should "be false if the subject or the regular expression isn't a string, or if the regular expression is invalid" in {
+    val json = parseJson("""[{"a": "abc", "r": 1}, {"a": 1, "r": "1"}, {"a": "a1", "r": "a\\d"}, {"a": "aa", "r": "a{2,1}"}]""")
+    JsonPath.query("$[?match(@.a, @.r)]", json) should findOrderedElements()
+    JsonPath.query("$[?match(@, 'a(?=b)')]", parseJson("""["ab"]""")) should findOrderedElements()
+  }
+
+  it should "not match line terminators with ." in {
+    JsonPath.query("$[?match(@, 'a.b')]", parseJson("""["a\nb", "a\rb", "a\u2028b"]""")) should findOrderedElements(text("a\u2028b"))
+  }
+
+  "search()" should "test if a part of the string matches the regular expression" in {
+    val json = parseJson("""["abc", "xabcx", "ab", 1]""")
+    JsonPath.query("$[?search(@, 'b.')]", json) should findOrderedElements(text("abc"), text("xabcx"))
+    JsonPath.query("$[?search(@, '^ab')]", json) should findOrderedElements(text("abc"), text("ab"))
+    JsonPath.query("$[?search(@, 'b$')]", parseJson("""["ab", "ab\n"]""")) should findOrderedElements(text("ab"))
+  }
+
+  "Functions" should "be rejected when their result is used where a logical value or a value is expected" in {
+    JsonPath.compile("$[?length(@.a)]") shouldBe Left(JPError("The result of length() must be compared"))
+    JsonPath.compile("$[?!count(@.a)]") shouldBe Left(JPError("The result of count() must be compared"))
+    JsonPath.compile("$[?match(@.a, 'a') == true]") shouldBe Left(JPError("The result of match() can't be compared"))
+    JsonPath.compile("$[?1 == search(@.a, 'a')]") shouldBe Left(JPError("The result of search() can't be compared"))
+    JsonPath.compile("$[?length(match(@.a, 'a')) == 1]") shouldBe Left(
+      JPError("The arguments of length() must be literals, queries that select at most one node, or the result of length(), count() or value()")
+    )
+  }
+
+  they should "be rejected with arguments of the wrong type" in {
+    JsonPath.compile("$[?length(@.*) == 1]") shouldBe Left(
+      JPError("The arguments of length() must be literals, queries that select at most one node, or the result of length(), count() or value()")
+    )
+    JsonPath.compile("$[?match(@.a, @.*)]") shouldBe Left(
+      JPError("The arguments of match() must be literals, queries that select at most one node, or the result of length(), count() or value()")
+    )
+    JsonPath.compile("$[?count(1) == 1]") shouldBe Left(JPError("The argument of count() must be a query"))
+    JsonPath.compile("$[?value(length(@.a)) == 1]") shouldBe Left(JPError("The argument of value() must be a query"))
+  }
+
+  they should "be rejected with the wrong number of arguments" in {
+    JsonPath.compile("$[?length() == 1]") shouldBe Left(JPError("length() takes 1 argument"))
+    JsonPath.compile("$[?count(@.a, @.b) == 1]") shouldBe Left(JPError("count() takes 1 argument"))
+    JsonPath.compile("$[?match(@.a)]") shouldBe Left(JPError("match() takes 2 arguments"))
+  }
+
+  they should "be rejected when unknown" in {
+    JsonPath.compile("$[?foo(@.a)]") shouldBe Left(
+      JPError("Unknown function foo(), the supported functions are length(), count(), match(), search() and value()")
+    )
+  }
+
+  they should "not allow whitespace between the name and the opening parenthesis" in {
+    JsonPath.compile("$[?count (@.a) == 1]") shouldBe Symbol("left")
+    JsonPath.compile("$[?count( @.a ) == 1]") shouldBe Symbol("right")
+  }
+
+  // beyond RFC 9535, as in comparisons
+  they should "accept queries with filters as values, using the first node they select" in {
+    val json = parseJson("""{"items": [{"id": 1, "name": "foo"}, {"id": 2, "name": "quux"}], "names": ["bar", "quuz"]}""")
+    JsonPath.query("$.names[?length(@) == length($.items[?(@.id == 2)].name)]", json) should findOrderedElements(text("quuz"))
+  }
+
   "`null` elements" should "be correctly handled" in {
     //    val fooNull = parseJson("""{"foo":null}""")
     //    JsonPath.query("$.foo", fooNull) should findElements(NullNode.instance)
