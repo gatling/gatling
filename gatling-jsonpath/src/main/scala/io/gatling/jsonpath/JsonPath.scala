@@ -23,6 +23,7 @@ import io.gatling.jsonpath.AST._
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.JsonNodeType._
+import com.fasterxml.jackson.databind.node.MissingNode
 
 final case class JPError(reason: String)
 
@@ -117,9 +118,10 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
     }
 
   private[this] def applyFilter(currentNode: JsonNode, filterToken: FilterToken): Iterator[JsonNode] = {
+    // a sub query that selects nothing resolves to a MissingNode, which comparison operators handle
     def resolveSubQuery(node: JsonNode, subQuery: List[PathToken], nextOp: JsonNode => Boolean): Boolean = {
       val it = walk(node, subQuery)
-      it.hasNext && nextOp(it.next())
+      nextOp(if (it.hasNext) it.next() else MissingNode.getInstance)
     }
 
     def applyBinaryOpWithResolvedLeft(node: JsonNode, op: ComparisonOperator, lhsNode: JsonNode, rhs: FilterValue): Boolean =

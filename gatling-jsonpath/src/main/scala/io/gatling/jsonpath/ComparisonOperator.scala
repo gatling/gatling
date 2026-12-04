@@ -79,6 +79,8 @@ sealed trait ComparisonWithOrderingOperator extends ComparisonOperator {
       case STRING  => rhs.getNodeType == STRING && compare(lhs.textValue, rhs.textValue)
       case BOOLEAN => rhs.getNodeType == BOOLEAN && compare(lhs.booleanValue, rhs.booleanValue)
       case NUMBER  => rhs.getNodeType == NUMBER && compareNumbers(lhs, rhs)
+      // a sub query that selects nothing: equal to another one that selects nothing, neither lower nor greater
+      case MISSING => rhs.getNodeType == MISSING && compare((), ())
       case _       => false
     }
 }

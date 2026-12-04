@@ -1035,6 +1035,34 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("""$..foo[?(@.nico)]""", parseJson(json)) should findElements(parseJson("""{"nico":{"nico":42}}}"""))
   }
 
+  "Comparisons with a sub query that selects nothing" should "only be equal to another sub query that selects nothing" in {
+    val json = parseJson("""[{"a": 1}, {"b": 2}, {"a": 1, "b": 1}]""")
+    JsonPath.query("$[?(@.a != 1)]", json) should findOrderedElements(parseJson("""{"b": 2}"""))
+    JsonPath.query("$[?(1 != @.a)]", json) should findOrderedElements(parseJson("""{"b": 2}"""))
+    JsonPath.query("$[?(@.a == 1)]", json) should findOrderedElements(parseJson("""{"a": 1}"""), parseJson("""{"a": 1, "b": 1}"""))
+    JsonPath.query("$[?(@.a == @.b)]", json) should findOrderedElements(parseJson("""{"a": 1, "b": 1}"""))
+    JsonPath.query("$[?(@.c == @.d)]", json) should findOrderedElements(
+      parseJson("""{"a": 1}"""),
+      parseJson("""{"b": 2}"""),
+      parseJson("""{"a": 1, "b": 1}""")
+    )
+    JsonPath.query("$[?(@.c != @.d)]", json) should findOrderedElements()
+    JsonPath.query("$[?(@.c <= @.d)]", json) should findOrderedElements(
+      parseJson("""{"a": 1}"""),
+      parseJson("""{"b": 2}"""),
+      parseJson("""{"a": 1, "b": 1}""")
+    )
+    JsonPath.query("$[?(@.c < @.d)]", json) should findOrderedElements()
+    JsonPath.query("$[?(@.a < 2)]", json) should findOrderedElements(parseJson("""{"a": 1}"""), parseJson("""{"a": 1, "b": 1}"""))
+    JsonPath.query("$[?(@.a >= 0)]", json) should findOrderedElements(parseJson("""{"a": 1}"""), parseJson("""{"a": 1, "b": 1}"""))
+    JsonPath.query("$[?(@.a == null)]", json) should findOrderedElements()
+    JsonPath.query("$[?(@.a != null)]", json) should findOrderedElements(
+      parseJson("""{"a": 1}"""),
+      parseJson("""{"b": 2}"""),
+      parseJson("""{"a": 1, "b": 1}""")
+    )
+  }
+
   "`null` elements" should "be correctly handled" in {
     //    val fooNull = parseJson("""{"foo":null}""")
     //    JsonPath.query("$.foo", fooNull) should findElements(NullNode.instance)
