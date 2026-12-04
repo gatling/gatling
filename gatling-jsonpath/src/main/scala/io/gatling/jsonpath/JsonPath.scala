@@ -157,6 +157,9 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
           val f1 = evaluateFilter(node, filter1)
           val f2 = evaluateFilter(node, filter2)
           op(f1, f2)
+
+        case NotFilter(filter) =>
+          !evaluateFilter(node, filter)
       }
 
     elementsToFilter(currentNode).filter(evaluateFilter(_, filterToken))

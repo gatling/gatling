@@ -75,6 +75,7 @@ object AST {
   final case class HasFilter(query: SubQuery) extends FilterToken
   final case class ComparisonFilter(operator: ComparisonOperator, lhs: FilterValue, rhs: FilterValue) extends FilterToken
   final case class BooleanFilter(operator: BinaryBooleanOperator, lhs: FilterToken, rhs: FilterToken) extends FilterToken
+  final case class NotFilter(filter: FilterToken) extends FilterToken
 
   final case class RecursiveFilterToken(filter: FilterToken) extends PathToken
 }

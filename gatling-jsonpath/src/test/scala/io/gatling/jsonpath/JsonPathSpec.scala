@@ -1143,6 +1143,60 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     )
   }
 
+  "Logical expressions" should "support negating an existence test" in {
+    val json = parseJson("""[{"a": 1}, {"b": 2}, {"a": null}]""")
+    JsonPath.query("$[?(!@.a)]", json) should findOrderedElements(parseJson("""{"b": 2}"""))
+    JsonPath.query("$[?(!@.a && @.b == 2)]", json) should findOrderedElements(parseJson("""{"b": 2}"""))
+    JsonPath.query("$[?(@.b == 2 && !@.a)]", json) should findOrderedElements(parseJson("""{"b": 2}"""))
+    JsonPath.query("$..book[?(!@.isbn)].title", goessnerJson) should findOrderedElements(text("Sayings of the Century"), text("Sword of Honour"))
+  }
+
+  they should "support parentheses" in {
+    val json = parseJson("""[{"a": 1, "c": 1}, {"b": 2}, {"a": 1}, {"c": 1}]""")
+    JsonPath.query("$[?((@.a == 1 || @.b == 2) && @.c)]", json) should findOrderedElements(parseJson("""{"a": 1, "c": 1}"""))
+    JsonPath.query("$[?(@.c && (@.a == 1 || @.b == 2))]", json) should findOrderedElements(parseJson("""{"a": 1, "c": 1}"""))
+    JsonPath.query("$[?(((@.a == 1)))]", json) should findOrderedElements(parseJson("""{"a": 1, "c": 1}"""), parseJson("""{"a": 1}"""))
+    JsonPath.query("$[?( ( @.b ) )]", json) should findOrderedElements(parseJson("""{"b": 2}"""))
+  }
+
+  they should "support negating a parenthesized expression" in {
+    val json = parseJson("""[{"a": 1, "c": 1}, {"b": 2}, {"a": 1}, {"c": 1}]""")
+    JsonPath.query("$[?(!(@.a == 1 || @.b == 2))]", json) should findOrderedElements(parseJson("""{"c": 1}"""))
+    JsonPath.query("$[?(@.a == 1 && !(@.c))]", json) should findOrderedElements(parseJson("""{"a": 1}"""))
+    JsonPath.query("$[?(!(!@.a))]", json) should findOrderedElements(parseJson("""{"a": 1, "c": 1}"""), parseJson("""{"a": 1}"""))
+  }
+
+  they should "give precedence to && over ||" in {
+    val json = parseJson("""[{"a": 1}, {"b": 2}, {"b": 2, "c": 3}, {"c": 3}, {"d": 4}]""")
+    JsonPath.query("$[?(@.a == 1 || @.b == 2 && @.c == 3)]", json) should findOrderedElements(parseJson("""{"a": 1}"""), parseJson("""{"b": 2, "c": 3}"""))
+    JsonPath.query("$[?(@.b == 2 && @.c == 3 || @.a == 1)]", json) should findOrderedElements(parseJson("""{"a": 1}"""), parseJson("""{"b": 2, "c": 3}"""))
+    JsonPath.query("$[?(@.b && @.c && @.c == 3 || @.d)]", json) should findOrderedElements(parseJson("""{"b": 2, "c": 3}"""), parseJson("""{"d": 4}"""))
+    JsonPath.query("$[?(@.a || @.d || @.b && @.c)]", json) should findOrderedElements(
+      parseJson("""{"a": 1}"""),
+      parseJson("""{"b": 2, "c": 3}"""),
+      parseJson("""{"d": 4}""")
+    )
+  }
+
+  they should "not require parentheses around the whole expression" in {
+    val json = parseJson("""[{"a": 1, "b": 2}, {"a": 1}, {"b": 2}]""")
+    JsonPath.query("$[?@.a]", json) should findOrderedElements(parseJson("""{"a": 1, "b": 2}"""), parseJson("""{"a": 1}"""))
+    JsonPath.query("$[?@.a == 1 && @.b]", json) should findOrderedElements(parseJson("""{"a": 1, "b": 2}"""))
+    JsonPath.query("$[?!@.a]", json) should findOrderedElements(parseJson("""{"b": 2}"""))
+    JsonPath.query("$[?(@.a) && (@.b)]", json) should findOrderedElements(parseJson("""{"a": 1, "b": 2}"""))
+  }
+
+  they should "reject negating a comparison without parentheses" in {
+    JsonPath.compile("$[?(!@.a == 1)]") shouldBe Symbol("left")
+    JsonPath.compile("$[?(!1 == @.a)]") shouldBe Symbol("left")
+  }
+
+  they should "reject unbalanced parentheses" in {
+    JsonPath.compile("$[?((@.a)]") shouldBe Symbol("left")
+    JsonPath.compile("$[?(@.a))]") shouldBe Symbol("left")
+    JsonPath.compile("$[?()]") shouldBe Symbol("left")
+  }
+
   "`null` elements" should "be correctly handled" in {
     //    val fooNull = parseJson("""{"foo":null}""")
     //    JsonPath.query("$.foo", fooNull) should findElements(NullNode.instance)

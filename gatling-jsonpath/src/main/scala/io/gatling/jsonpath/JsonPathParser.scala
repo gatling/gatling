@@ -201,24 +201,34 @@ private[jsonpath] object JsonPathParser extends RegexParsers {
 
   private def expression: Parser[FilterToken] = expression1 | expression2
 
-  private def booleanOperator: Parser[BinaryBooleanOperator] = "&&" ^^^ AndOperator | "||" ^^^ OrOperator
+  // RFC 9535 §2.3.5.1: `!` negates an existence test or a parenthesized expression, `&&` takes precedence over `||`
+
+  private def notExistenceTest: Parser[FilterToken] = "!" ~> subQuery ^^ (query => NotFilter(HasFilter(query)))
 
   @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
-  private def booleanExpression: Parser[FilterToken] =
-    expression ~ (booleanOperator ~ booleanExpression).? ^^ {
-      case lhs ~ None => lhs
-      // Balance the AST tree so that all "Or" operations are always on top of any "And" operation.
-      // Indeed, the "And" operations have a higher priority and must be executed first.
-      case lhs1 ~ Some(AndOperator ~ BooleanFilter(OrOperator, lhs2, rhs2)) =>
-        BooleanFilter(OrOperator, BooleanFilter(AndOperator, lhs1, lhs2), rhs2)
-      case lhs ~ Some(op ~ rhs) => BooleanFilter(op, lhs, rhs)
+  private def parenthesizedExpression: Parser[FilterToken] =
+    "!".? ~ ("(" ~> logicalOrExpression <~ ")") ^^ {
+      case Some(_) ~ filter => NotFilter(filter)
+      case _ ~ filter       => filter
     }
+
+  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+  private def basicExpression: Parser[FilterToken] = parenthesizedExpression | notExistenceTest | expression
+
+  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+  private def logicalAndExpression: Parser[FilterToken] =
+    basicExpression ~ rep("&&" ~> basicExpression) ^^ { case head ~ tail => tail.foldLeft(head)(BooleanFilter(AndOperator, _, _)) }
+
+  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+  private def logicalOrExpression: Parser[FilterToken] =
+    logicalAndExpression ~ rep("||" ~> logicalAndExpression) ^^ { case head ~ tail => tail.foldLeft(head)(BooleanFilter(OrOperator, _, _)) }
 
   private def recursiveSubscriptFilter: Parser[RecursiveFilterToken] =
     (("..*" | "..") ~> subscriptFilter) ^^ RecursiveFilterToken
 
+  // the parentheses around the expression, as in `[?(@.a)]`, are optional, as in `[?@.a]`
   private[jsonpath] def subscriptFilter: Parser[FilterToken] =
-    "[?(" ~> booleanExpression <~ ")]"
+    "[" ~> "?" ~> logicalOrExpression <~ "]"
 
   /// child accessors parsers ///////////////////////////////////////////////
 
