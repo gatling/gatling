@@ -949,6 +949,13 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$[?(@.a == '\\u12')]", goessnerJson) shouldBe Symbol("left")
   }
 
+  "Dot notation" should "reject quotes" in {
+    JsonPath.compile("$.a.'b'") shouldBe Symbol("left")
+    JsonPath.compile("""$.a."b"""") shouldBe Symbol("left")
+    JsonPath.compile("$.it's") shouldBe Symbol("left")
+    JsonPath.compile("$[?(@.'a' == 1)]") shouldBe Symbol("left")
+  }
+
   "Multi-fields accessors" should "be interpreted correctly" in {
     val json = parseJson("""{"menu":{"year":2013,"file":"open","options":[{"bold":true},{"font":"helvetica"},{"size":3}]}}""")
     JsonPath.query("$.menu['file','year']", json) should findElements(text("open"), int(2013))
