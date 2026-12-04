@@ -77,7 +77,7 @@ final class JsonPathWalker(rootNode: JsonNode, fullPath: List[PathToken]) {
         }
 
       case AnyField =>
-        if (node.getNodeType == OBJECT) {
+        if (node.isContainerNode) {
           node.elements.asScala.flatMap(walk(_, queryTail))
         } else {
           Iterator.empty

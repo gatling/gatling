@@ -846,6 +846,20 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
     JsonPath.query("$.conditions[?(@['condition'] == false)].id", json) should findElements(text("i2"))
   }
 
+  "Wildcard" should "select all the elements of an array with the dot notation" in {
+    JsonPath.query("$.*", parseJson("[1, 2]")) should findOrderedElements(int(1), int(2))
+    JsonPath.query("$.store.book.*.author", goessnerJson) should findOrderedElements(
+      text("Nigel Rees"),
+      text("Evelyn Waugh"),
+      text("Herman Melville"),
+      text("J. R. R. Tolkien")
+    )
+  }
+
+  it should "select nothing in a scalar" in {
+    JsonPath.query("$.*", parseJson("1")) should findOrderedElements()
+  }
+
   "Field accessors" should "work with a simple object" in {
     val json = parseJson("""{"foo" : "bar"}""")
     JsonPath.query("$.*", json) should findElements(text("bar"))
@@ -1049,7 +1063,7 @@ class JsonPathSpec extends AnyFlatSpec with Matchers with JsonPathMatchers {
   }
 
   it should "work with getting the whole store" in {
-    JsonPath.query("$..book.*", goessnerJson) should findElements()
+    JsonPath.query("$..book.*", goessnerJson) should findOrderedElements(parseJson(book1), parseJson(book2), parseJson(book3), parseJson(book4))
     JsonPath.query("$.store.*", goessnerJson) should findOrderedElements(parseJson(allBooks), parseJson(bicycle))
   }
 
