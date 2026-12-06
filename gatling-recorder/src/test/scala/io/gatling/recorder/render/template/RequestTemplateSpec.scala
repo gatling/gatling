@@ -19,11 +19,11 @@ package io.gatling.recorder.render.template
 import java.nio.file.Path
 
 import io.gatling.recorder.cli.RecorderArgs
+import io.gatling.recorder.config.{ ConfigKeys, RecorderConfiguration }
 import io.gatling.recorder.config.ConfigKeys.http.{ UseMethodAndUriAsPostfix, UseSimulationAsPrefix }
-import io.gatling.recorder.config.RecorderConfiguration
 import io.gatling.recorder.render.{ RequestBodyParams, RequestElement }
 
-import io.netty.handler.codec.http.EmptyHttpHeaders
+import io.netty.handler.codec.http.{ DefaultHttpHeaders, EmptyHttpHeaders, HttpHeaders }
 import org.scalatest.flatspec.AnyFlatSpecLike
 import org.scalatest.matchers.should.Matchers
 
@@ -47,7 +47,8 @@ class RequestTemplateSpec extends AnyFlatSpecLike with Matchers {
     val res1 = new RequestTemplate(Map.empty, Map.empty, config).render(
       simulationClass,
       mockedRequest1,
-      ExtractedUris(Seq(mockedRequest1), config.core.format)
+      ExtractedUris(Seq(mockedRequest1), config.core.format),
+      cors = false
     )
     res1 should include(".formParam(\"name\", \"short\")")
 
@@ -55,7 +56,8 @@ class RequestTemplateSpec extends AnyFlatSpecLike with Matchers {
     val res2 = new RequestTemplate(Map.empty, Map.empty, config).render(
       simulationClass,
       mockedRequest2,
-      ExtractedUris(Seq(mockedRequest2), config.core.format)
+      ExtractedUris(Seq(mockedRequest2), config.core.format),
+      cors = false
     )
     res2 should not include "Seq"
     res2 should not include ".mkString"
@@ -67,7 +69,8 @@ class RequestTemplateSpec extends AnyFlatSpecLike with Matchers {
     val res = new RequestTemplate(Map.empty, Map.empty, config).render(
       simulationClass,
       mockedRequest,
-      ExtractedUris(Seq(mockedRequest), config.core.format)
+      ExtractedUris(Seq(mockedRequest), config.core.format),
+      cors = false
     )
     res should include("Seq(\"" + "a" * 65534 + "\", \"a\").mkString")
   }
@@ -78,7 +81,8 @@ class RequestTemplateSpec extends AnyFlatSpecLike with Matchers {
     val res1 = new RequestTemplate(Map.empty, Map.empty, config).render(
       simulationClass,
       mockedRequest1,
-      ExtractedUris(Seq(mockedRequest1), config.core.format)
+      ExtractedUris(Seq(mockedRequest1), config.core.format),
+      cors = false
     )
     res1 should include("request_0")
   }
@@ -89,7 +93,8 @@ class RequestTemplateSpec extends AnyFlatSpecLike with Matchers {
     val res1 = new RequestTemplate(Map.empty, Map.empty, config).render(
       simulationClass,
       mockedRequest1,
-      ExtractedUris(Seq(mockedRequest1), config.core.format)
+      ExtractedUris(Seq(mockedRequest1), config.core.format),
+      cors = false
     )
     res1 should include(s"${simulationClass}_0")
     res1 should not include "request_0"
@@ -101,9 +106,43 @@ class RequestTemplateSpec extends AnyFlatSpecLike with Matchers {
     val res1 = new RequestTemplate(Map.empty, Map.empty, config).render(
       simulationClass,
       mockedRequest1,
-      ExtractedUris(Seq(mockedRequest1), config.core.format)
+      ExtractedUris(Seq(mockedRequest1), config.core.format),
+      cors = false
     )
     res1 should include("request_0:post_http://gatling.io/path1/file1")
+  }
+
+  private def headers(entries: (String, String)*): HttpHeaders =
+    entries.foldLeft(new DefaultHttpHeaders(false): HttpHeaders) { case (acc, (name, value)) => acc.add(name, value) }
+
+  private def corsRequest(requestHeaders: HttpHeaders, responseHeaders: HttpHeaders): RequestElement =
+    new RequestElement("https://api.gatling.io/data", "PUT", requestHeaders, None, responseHeaders, None, 200, Nil, Nil)
+
+  private def renderCors(request: RequestElement, cors: Boolean, config: RecorderConfiguration): String =
+    new RequestTemplate(Map.empty, Map.empty, config).render(simulationClass, request, ExtractedUris(Seq(request), config.core.format), cors)
+
+  it should "render CORS settings only when CORS is enabled" in {
+    val config = recorderConfig()
+    val credentialed =
+      corsRequest(headers("Origin" -> "https://app.gatling.io", "Cookie" -> "sid=1"), headers("Access-Control-Allow-Origin" -> "https://app.gatling.io"))
+    val navigation = corsRequest(headers("Origin" -> "https://app.gatling.io", "Sec-Fetch-Mode" -> "navigate"), EmptyHttpHeaders.INSTANCE)
+
+    renderCors(credentialed, cors = true, config) should include(".credentials(Credentials.INCLUDE)")
+    renderCors(credentialed, cors = false, config) should not include "credentials"
+    renderCors(navigation, cors = true, config) should include(".disableCors()")
+    renderCors(navigation, cors = false, config) should not include "disableCors"
+  }
+
+  it should "render CORS settings with the Scala DSL" in {
+    val config = recorderConfig(Map(ConfigKeys.core.Format -> "scala"))
+    val credentialed =
+      corsRequest(headers("Origin" -> "https://app.gatling.io", "Cookie" -> "sid=1"), headers("Access-Control-Allow-Origin" -> "https://app.gatling.io"))
+    val navigation = corsRequest(headers("Origin" -> "https://app.gatling.io", "Sec-Fetch-Mode" -> "navigate"), EmptyHttpHeaders.INSTANCE)
+
+    renderCors(credentialed, cors = true, config) should include(".credentials(Credentials.Include)")
+    val renderedNavigation = renderCors(navigation, cors = true, config)
+    renderedNavigation should include(".disableCors")
+    renderedNavigation should not include ".disableCors()"
   }
 
   it should "escape bad characters in request postfix" in {

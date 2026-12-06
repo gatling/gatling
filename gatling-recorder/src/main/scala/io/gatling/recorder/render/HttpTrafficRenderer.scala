@@ -29,7 +29,7 @@ import io.gatling.commons.util.StringHelper._
 import io.gatling.commons.validation._
 import io.gatling.recorder.config.RecorderConfiguration
 import io.gatling.recorder.har._
-import io.gatling.recorder.render.template.SimulationTemplate
+import io.gatling.recorder.render.template.{ RenderingFormat, SimulationTemplate }
 import io.gatling.recorder.util.HttpUtils._
 
 import com.typesafe.scalalogging.StrictLogging
@@ -80,6 +80,36 @@ private[render] class DumpedBody(
     val filePath: Path,
     val bytes: Array[Byte]
 )
+
+private[render] object HttpTrafficConverter {
+
+  /**
+   * @param corsSupported
+   *   whether the rendering format supports enableCors
+   * @return
+   *   whether the recording calls for enableCors, as it contains CORS preflights or CORS requests (the browser may have had their preflights cached), and the
+   *   elements, without the CORS preflights when enableCors replaces them
+   */
+  def withCors(elements: List[HttpTrafficElement], corsSupported: Boolean): (List[HttpTrafficElement], Boolean) = {
+    val cors = corsSupported && elements.exists {
+      case request: RequestElement => (request :: request.nonEmbeddedResources).exists(r => r.isPreflight || r.isCorsRequest)
+      case _                       => false
+    }
+
+    val filtered =
+      if (cors) {
+        elements.flatMap {
+          case request: RequestElement if request.isPreflight => Nil
+          case request: RequestElement => request.copy(nonEmbeddedResources = request.nonEmbeddedResources.filterNot(_.isPreflight)) :: Nil
+          case other                   => other :: Nil
+        }
+      } else {
+        elements
+      }
+
+    (filtered, cors)
+  }
+}
 
 private[recorder] class HttpTrafficConverter(config: RecorderConfiguration) extends StrictLogging {
   private val simulationFile: Path = {
@@ -132,7 +162,12 @@ private[recorder] class HttpTrafficConverter(config: RecorderConfiguration) exte
     val filteredHeaders = Set(HttpHeaderNames.COOKIE, HttpHeaderNames.CONTENT_LENGTH, HttpHeaderNames.HOST) ++
       (if (config.http.automaticReferer) Set(HttpHeaderNames.REFERER) else Set.empty)
 
-    val scenarioElements = scenario.elements
+    // the JavaScript DSL doesn't support CORS yet: recorded preflights are kept as plain requests
+    val corsSupported = config.core.format match {
+      case RenderingFormat.JavaScript | RenderingFormat.TypeScript => false
+      case _                                                       => true
+    }
+    val (scenarioElements, cors) = HttpTrafficConverter.withCors(scenario.elements, corsSupported)
     val mainRequestElements = scenarioElements.collect { case req: RequestElement => req }
     val requestElements = mainRequestElements.flatMap(req => req :: req.nonEmbeddedResources)
     // FIXME mutability!!!
@@ -147,7 +182,7 @@ private[recorder] class HttpTrafficConverter(config: RecorderConfiguration) exte
 
     val baseUrl = getBaseUrl(mainRequestElements)
     val baseHeaders = getBaseHeaders(requestElements)
-    val protocolConfigElement = new ProtocolDefinition(baseUrl, baseHeaders)
+    val protocolConfigElement = new ProtocolDefinition(baseUrl, baseHeaders, cors)
 
     // extract the request elements and set all the necessary
     val elements = scenarioElements.map {

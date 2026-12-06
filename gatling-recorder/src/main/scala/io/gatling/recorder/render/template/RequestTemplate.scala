@@ -93,14 +93,28 @@ private[render] class RequestTemplate(
         ""
     }
 
-  private def renderResources(simulationClass: String, request: RequestElement, extractedUri: ExtractedUris): String =
+  private def renderResources(simulationClass: String, request: RequestElement, extractedUri: ExtractedUris, cors: Boolean): String =
     if (request.nonEmbeddedResources.nonEmpty) {
       s""".resources(
          |${request.nonEmbeddedResources.zipWithIndex
-          .map { case (resource, _) => render(simulationClass, resource, extractedUri) }
+          .map { case (resource, _) => render(simulationClass, resource, extractedUri, cors) }
           .mkString(s",$Eol")
           .indent(2)}
          |)""".stripMargin
+    } else {
+      ""
+    }
+
+  private def renderCors(request: RequestElement, cors: Boolean): String =
+    if (!cors) {
+      ""
+    } else if (request.isCrossOriginNonCors) {
+      s".disableCors${format.parameterlessMethodCall}"
+    } else if (request.isCredentialedCors) {
+      format match {
+        case RenderingFormat.Scala => ".credentials(Credentials.Include)"
+        case _                     => ".credentials(Credentials.INCLUDE)"
+      }
     } else {
       ""
     }
@@ -121,7 +135,7 @@ private[render] class RequestTemplate(
     }
 
   @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
-  def render(simulationClass: String, request: RequestElement, extractedUri: ExtractedUris): String = {
+  def render(simulationClass: String, request: RequestElement, extractedUri: ExtractedUris, cors: Boolean): String = {
     val prefix = if (config.http.useSimulationAsPrefix) simulationClass else "request"
     val postfix = if (config.http.useMethodAndUriAsPostfix) ":" + RequestTemplate.sanitizeRequestPostfix(s"${request.method}_${request.uri}") else ""
     s"""http("${prefix}_${request.id}$postfix")
@@ -129,8 +143,9 @@ private[render] class RequestTemplate(
        |  ${renderHeaders(request)}
        |  ${renderBodyOrParams(request)}
        |  ${renderBasicAuthCredentials(request)}
+       |  ${renderCors(request, cors)}
        |  ${renderStatusCheck(request)}
        |  ${renderResponseBodyCheck(request)}
-       |${renderResources(simulationClass, request, extractedUri).indent(2)}""".stripMargin.noEmptyLines
+       |${renderResources(simulationClass, request, extractedUri, cors).indent(2)}""".stripMargin.noEmptyLines
   }
 }

@@ -24,12 +24,13 @@ import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters._
 
 import io.gatling.http.client.uri.Uri
+import io.gatling.http.cors.Cors
 import io.gatling.http.fetch.{ ConcurrentResource, HtmlParser }
 import io.gatling.http.util.HttpHelper.parseFormBody
 import io.gatling.recorder.config.RecorderConfiguration
 import io.gatling.recorder.model._
 
-import io.netty.handler.codec.http.{ DefaultHttpHeaders, HttpHeaderNames, HttpHeaderValues, HttpHeaders, HttpUtil }
+import io.netty.handler.codec.http.{ DefaultHttpHeaders, HttpHeaderNames, HttpHeaderValues, HttpHeaders, HttpMethod, HttpUtil }
 import io.netty.util.AsciiString
 import jodd.net.MimeTypes
 
@@ -143,6 +144,36 @@ private[recorder] final case class RequestElement(
     (base.toString, uriComponents.toRelativeUrl)
   }
   var printedUrl: String = uri
+
+  /** A CORS preflight the browser sent, replaced by enableCors */
+  val isPreflight: Boolean =
+    method == HttpMethod.OPTIONS.name && headers.contains(HttpHeaderNames.ACCESS_CONTROL_REQUEST_METHOD)
+
+  private val crossOrigin: Boolean =
+    !isPreflight && Option(headers.get(HttpHeaderNames.ORIGIN)).exists(origin => !Cors.isSameOrigin(origin, Uri.create(uri)))
+
+  /**
+   * A cross-origin request that the browser didn't send in CORS mode, e.g. a form submission, so must be excluded from CORS: told by Sec-Fetch-Mode when the
+   * browser sent it (secure contexts only), otherwise by the absence of Access-Control-Allow-Origin in the response
+   */
+  val isCrossOriginNonCors: Boolean =
+    crossOrigin && (Option(headers.get(Cors.SecFetchMode)) match {
+      case Some(mode) => !mode.equalsIgnoreCase("cors")
+      case _          => !responseHeaders.contains(HttpHeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN)
+    })
+
+  /**
+   * A cross-origin request the browser sent in CORS mode
+   */
+  val isCorsRequest: Boolean = crossOrigin && !isCrossOriginNonCors
+
+  /**
+   * A CORS request the browser sent with credentials: it carried cookies, or it was granted credentials and received cookies, e.g. a login
+   */
+  val isCredentialedCors: Boolean =
+    isCorsRequest && (headers.contains(HttpHeaderNames.COOKIE) || (responseHeaders.contains(HttpHeaderNames.SET_COOKIE) &&
+      "true" == responseHeaders.get(HttpHeaderNames.ACCESS_CONTROL_ALLOW_CREDENTIALS) &&
+      headers.get(HttpHeaderNames.ORIGIN) == responseHeaders.get(HttpHeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN)))
 
   // TODO NICO mutable external fields are a very bad idea
   var filteredHeadersId: Option[Int] = None

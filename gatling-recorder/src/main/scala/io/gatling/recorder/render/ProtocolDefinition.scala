@@ -34,4 +34,8 @@ private[render] object ProtocolDefinition {
     .add(HttpHeaderNames.UPGRADE_INSECURE_REQUESTS, "upgradeInsecureRequestsHeader")
 }
 
-private[render] final case class ProtocolDefinition(baseUrl: String, headers: HttpHeaders)
+/**
+ * @param cors
+ *   whether to enable CORS, because the recording had preflights
+ */
+private[render] final case class ProtocolDefinition(baseUrl: String, headers: HttpHeaders, cors: Boolean)

@@ -108,7 +108,7 @@ private[render] class SimulationTemplate(
       }
       .mkString(Eol, s"$Eol$Eol", "")
 
-  private def renderScenarioElement(se: HttpTrafficElement, extractedUris: ExtractedUris) = se match {
+  private def renderScenarioElement(se: HttpTrafficElement, extractedUris: ExtractedUris, cors: Boolean) = se match {
     case TagElement(text)       => s"// $text"
     case PauseElement(duration) =>
       val pauseString =
@@ -124,10 +124,10 @@ private[render] class SimulationTemplate(
 
       s"pause($pauseString)"
     case request: RequestElement =>
-      s"${requestTemplate.render(simulationClassName, request, extractedUris)}".stripMargin
+      s"${requestTemplate.render(simulationClassName, request, extractedUris, cors)}".stripMargin
   }
 
-  private def renderScenario(extractedUris: ExtractedUris, elements: Seq[HttpTrafficElement]) = {
+  private def renderScenario(extractedUris: ExtractedUris, elements: Seq[HttpTrafficElement], cors: Boolean) = {
     val scenarioReferenceType = format match {
       case RenderingFormat.Scala | RenderingFormat.Kotlin          => "private val"
       case RenderingFormat.Java11 | RenderingFormat.Java17         => "private ScenarioBuilder"
@@ -135,7 +135,7 @@ private[render] class SimulationTemplate(
     }
 
     val scenarioElements = elements
-      .map(renderScenarioElement(_, extractedUris))
+      .map(renderScenarioElement(_, extractedUris, cors))
       .mkString(s",$Eol")
 
     s"""$scenarioReferenceType scn = scenario("$simulationClassName")
@@ -166,7 +166,7 @@ private[render] class SimulationTemplate(
            |${renderHeaders(headers).indent(2)}
            |${renderNonBaseUrls(nonBaseUrls, format).indent(2)}
            |
-           |${renderScenario(extractedUris, scenarioElements).indent(2)}
+           |${renderScenario(extractedUris, scenarioElements, protocol.cors).indent(2)}
            |
            |	setUp(scn.inject(atOnceUsers(1))).protocols(httpProtocol)
            |}
@@ -188,7 +188,7 @@ private[render] class SimulationTemplate(
            |${renderHeaders(headers).indent(2)}
            |${renderNonBaseUrls(nonBaseUrls, format).indent(2)}
            |
-           |${renderScenario(extractedUris, scenarioElements).indent(2)}
+           |${renderScenario(extractedUris, scenarioElements, protocol.cors).indent(2)}
            |
            |  init {
            |	  setUp(scn.injectOpen(atOnceUsers(1))).protocols(httpProtocol)
@@ -213,7 +213,7 @@ private[render] class SimulationTemplate(
            |${renderHeaders(headers).indent(2)}
            |${renderNonBaseUrls(nonBaseUrls, format).indent(2)}
            |
-           |${renderScenario(extractedUris, scenarioElements).indent(2)}
+           |${renderScenario(extractedUris, scenarioElements, protocol.cors).indent(2)}
            |
            |  {
            |	  setUp(scn.injectOpen(atOnceUsers(1))).protocols(httpProtocol);
@@ -229,7 +229,7 @@ private[render] class SimulationTemplate(
            |${renderHeaders(headers).indent(2)}
            |${renderNonBaseUrls(nonBaseUrls, format).indent(2)}
            |
-           |${renderScenario(extractedUris, scenarioElements).indent(2)}
+           |${renderScenario(extractedUris, scenarioElements, protocol.cors).indent(2)}
            |
            |export default simulation((setUp) => {
            |  setUp(scn.injectOpen(atOnceUsers(1))).protocols(httpProtocol);

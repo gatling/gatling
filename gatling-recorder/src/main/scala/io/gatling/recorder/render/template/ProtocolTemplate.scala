@@ -86,6 +86,13 @@ private[render] class ProtocolTemplate(config: RecorderConfiguration) {
       s".disableAutoReferer${format.parameterlessMethodCall}"
     }
 
+  private def renderCors(protocol: ProtocolDefinition) =
+    if (protocol.cors) {
+      s".enableCors${format.parameterlessMethodCall}"
+    } else {
+      ""
+    }
+
   private def renderHeaders(protocol: ProtocolDefinition) =
     protocol.headers.entries.asScala
       .map(entry => entry.getKey -> entry.getValue)
@@ -117,6 +124,7 @@ private[render] class ProtocolTemplate(config: RecorderConfiguration) {
        |${renderFollowRedirect.indent(2)}
        |${renderInferHtmlResources.indent(2)}
        |${renderAutomaticReferer.indent(2)}
+       |${renderCors(protocol).indent(2)}
        |${renderHeaders(protocol).indent(2)}${format.lineTermination}""".stripMargin.noEmptyLines
   }
 }
