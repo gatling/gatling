@@ -35,6 +35,7 @@ import io.gatling.http.check.HttpCheck
 import io.gatling.http.client.{ Http2FlowControlWindows, Http2PriorKnowledge, Request }
 import io.gatling.http.client.realm.Realm
 import io.gatling.http.client.uri.Uri
+import io.gatling.http.cors.Credentials
 import io.gatling.http.engine.HttpEngine
 import io.gatling.http.engine.response.DefaultStatsProcessor
 import io.gatling.http.engine.tx.HttpTxExecutor
@@ -95,7 +96,9 @@ object HttpProtocol extends StrictLogging {
         disableUrlEncoding = false,
         silentResources = false,
         silentUri = None,
-        signatureCalculators = Nil
+        signatureCalculators = Nil,
+        cors = false,
+        credentials = None
       ),
       responsePart = HttpProtocolResponsePart(
         followRedirect = true,
@@ -189,7 +192,10 @@ final case class HttpProtocolRequestPart(
     disableUrlEncoding: Boolean,
     silentUri: Option[Pattern],
     silentResources: Boolean,
-    signatureCalculators: List[(Request, Session) => Validation[Request]]
+    signatureCalculators: List[(Request, Session) => Validation[Request]],
+    cors: Boolean,
+    // None means same-origin, the fetch default
+    credentials: Option[Credentials]
 )
 
 final case class HttpProtocolResponsePart(

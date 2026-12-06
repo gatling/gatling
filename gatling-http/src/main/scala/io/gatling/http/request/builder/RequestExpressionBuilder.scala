@@ -33,6 +33,7 @@ import io.gatling.http.client.proxy.{ HttpProxyServer, ProxyServer, SocksProxySe
 import io.gatling.http.client.realm.DigestRealm
 import io.gatling.http.client.uri.{ Uri, UriEncoder }
 import io.gatling.http.cookie.CookieSupport
+import io.gatling.http.cors.{ Cors, Credentials }
 import io.gatling.http.protocol.{ HttpProtocol, HttpProxy, HttpsProxy, Proxy, Socks4Proxy, Socks5Proxy }
 import io.gatling.http.referer.RefererHandling
 import io.gatling.http.util.HttpHelper
@@ -76,6 +77,15 @@ abstract class RequestExpressionBuilder(
     rawHeaders
 
   private val refererHeaderIsUndefined: Boolean = !headers.keys.exists(AsciiString.contentEqualsIgnoreCase(_, HttpHeaderNames.REFERER))
+
+  // only an Origin header set by the user (on the request or the protocol) makes a request subject to CORS, not the one autoOrigin derives from the Referer
+  protected val hasOriginHeader: Boolean = headers.keys.exists(AsciiString.contentEqualsIgnoreCase(_, HttpHeaderNames.ORIGIN))
+
+  /**
+   * @return
+   *   the credentials mode if the built requests are subject to CORS
+   */
+  def cors: Option[Credentials] = None
   private val fixUrlEncoding: Boolean = !commonAttributes.disableUrlEncoding.getOrElse(httpProtocol.requestPart.disableUrlEncoding)
 
   private val baseUrl: Session => Option[String] = protocolBaseUrl
@@ -219,9 +229,9 @@ abstract class RequestExpressionBuilder(
     } else {
       commonAttributes.realm.orElse(httpProtocol.requestPart.realm)
     }
-  private def configureRealm(session: Session, requestBuilder: ClientRequestBuilder): Validation[_] =
+  private def configureRealm(session: Session, requestBuilder: ClientRequestBuilder, includeCredentials: Boolean): Validation[_] =
     maybeRealm match {
-      case Some(realm) =>
+      case Some(realm) if includeCredentials =>
         realm(session).map {
           case digestRealm: DigestRealm =>
             requestBuilder.setRealm(DigestAuthSupport.realmWithAuthorizationGen(session, digestRealm))
@@ -274,7 +284,6 @@ abstract class RequestExpressionBuilder(
               .setAutoOrigin(httpProtocol.requestPart.autoOrigin)
 
             configureRequestTimeout(rb)
-            configureCookies(session, rb)
             configureLocalAddress(session, rb)
             configureSignatureCalculator(session, rb)
             rb
@@ -282,7 +291,10 @@ abstract class RequestExpressionBuilder(
 
           _ <- configureProxy(session, requestBuilder)
           _ <- configureHeaders(session, requestBuilder)
-          _ <- configureRealm(session, requestBuilder)
+          // resolved once the headers are, as it depends on the Origin header
+          includeCredentials = cors.forall(Cors.includeCredentials(_, requestBuilder.getHeaders, uri))
+          _ = if (includeCredentials) configureCookies(session, requestBuilder)
+          _ <- configureRealm(session, requestBuilder, includeCredentials)
           _ <- configureProtocolSpecific(session, requestBuilder)
         } yield requestBuilder.build
       }

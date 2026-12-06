@@ -25,6 +25,7 @@ import io.gatling.core.action.Action
 import io.gatling.core.session.Session
 import io.gatling.core.stats.StatsEngine
 import io.gatling.http.cache.HttpCaches
+import io.gatling.http.cors.Cors
 import io.gatling.http.engine.response.{ ResponseProcessor, RootSessionProcessor }
 import io.gatling.http.engine.tx.{ HttpTx, HttpTxExecutor }
 import io.gatling.http.protocol.HttpProtocol
@@ -79,7 +80,8 @@ private[polling] final class Poller(
         tx.request.requestConfig.checks,
         tx.request.requestConfig.postChecks,
         httpCaches,
-        httpProtocol
+        httpProtocol,
+        Cors.includeCredentials(tx.request.requestConfig.cors, tx.request.clientRequest)
       ),
       statsProcessor = httpTxExecutor.statsProcessor(tx),
       tx.request.requestConfig.defaultCharset

@@ -54,6 +54,9 @@ trait HttpDsl
   val ws: Ws.type = Ws
   val poll: Polling = Polling.Default
 
+  type Credentials = io.gatling.http.cors.Credentials
+  val Credentials: io.gatling.http.cors.Credentials.type = io.gatling.http.cors.Credentials
+
   val HttpHeaderNames: HeaderNames.type = HeaderNames
   val HttpHeaderValues: HeaderValues.type = HeaderValues
 }

@@ -95,7 +95,8 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
       httpProtocol,
       Uri.create("https://other.gatling.io/bar"),
       UTF_8,
-      1
+      1,
+      None
     )
 
     keepsOriginalSettings(redirect)
@@ -108,7 +109,7 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
     val original = originalRequest()
     val originalHeaders = headersOf(original)
 
-    val challenge = FollowUpProcessor.digestChallengeRequest("original", original, session, httpProtocol, new DigestRealm("user", "password"), UTF_8)
+    val challenge = FollowUpProcessor.digestChallengeRequest("original", original, session, httpProtocol, new DigestRealm("user", "password"), UTF_8, None)
 
     keepsOriginalSettings(challenge)
     challenge.getHttp2PriorKnowledge shouldBe null
@@ -119,7 +120,7 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
     val original = originalRequest()
     val originalHeaders = headersOf(original)
 
-    val retry = FollowUpProcessor.expectationFailedRequest(original, session, httpProtocol, UTF_8)
+    val retry = FollowUpProcessor.expectationFailedRequest(original, session, httpProtocol, UTF_8, None)
 
     keepsOriginalSettings(retry)
     retry.getName shouldBe "original Retry Without Expect"

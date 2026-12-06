@@ -27,6 +27,7 @@ import io.gatling.http.client.{ Request, RequestBuilder }
 import io.gatling.http.client.realm.DigestRealm
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.cookie.CookieSupport
+import io.gatling.http.cors.{ Cors, Credentials }
 import io.gatling.http.protocol.{ HttpProtocol, Remote }
 
 import io.netty.handler.codec.http.{ HttpHeaderNames, HttpHeaders, HttpMethod, HttpResponseStatus }
@@ -37,7 +38,8 @@ object FollowUpProcessor {
 
   /**
    * Builds a follow-up request that keeps the original request's settings: only the request line, the headers and the body differ, and the cookies and the
-   * HTTP/2 prior knowledge are the ones for the follow-up's remote.
+   * HTTP/2 prior knowledge are the ones for the follow-up's remote. Cookies and realm are only set if the credentials mode allows them for the follow-up's
+   * origin.
    */
   private def followUpRequestBuilder(
       name: String,
@@ -48,14 +50,16 @@ object FollowUpProcessor {
       session: Session,
       httpProtocol: HttpProtocol,
       defaultCharset: Charset,
-      useProxy: Boolean
+      useProxy: Boolean,
+      cors: Option[Credentials]
   ): RequestBuilder = {
+    val includeCredentials = cors.forall(Cors.includeCredentials(_, headers, uri))
     val requestBuilder =
       new RequestBuilder(name, method, uri, originalRequest.getNameResolver)
         .setHeaders(headers)
         .setAutoOrigin(originalRequest.isAutoOrigin)
         .setLocalAddresses(originalRequest.getLocalAddresses)
-        .setRealm(originalRequest.getRealm)
+        .setRealm(if (includeCredentials) originalRequest.getRealm else null)
         .setRequestTimeout(originalRequest.getRequestTimeout)
         .setSignatureCalculator(originalRequest.getSignatureCalculator)
         .setHttp2Enabled(originalRequest.isHttp2Enabled)
@@ -69,9 +73,11 @@ object FollowUpProcessor {
       requestBuilder.setProxyProtocolSourceIpV6Address(originalRequest.getProxyProtocolSourceIpV6Address)
     }
 
-    val cookies = CookieSupport.getStoredCookies(session, uri)
-    if (cookies.nonEmpty) {
-      requestBuilder.setCookies(cookies.asJava)
+    if (includeCredentials) {
+      val cookies = CookieSupport.getStoredCookies(session, uri)
+      if (cookies.nonEmpty) {
+        requestBuilder.setCookies(cookies.asJava)
+      }
     }
 
     requestBuilder
@@ -102,7 +108,8 @@ object FollowUpProcessor {
       httpProtocol: HttpProtocol,
       redirectUri: Uri,
       defaultCharset: Charset,
-      redirectCount: Int
+      redirectCount: Int,
+      cors: Option[Credentials]
   ): Request = {
     val originalMethod = originalRequest.getMethod
 
@@ -114,7 +121,17 @@ object FollowUpProcessor {
     val headers = followUpHeaders(originalRequest)
       // the remote might be different
       .remove(HttpHeaderNames.HOST)
-      .remove(HttpHeaderNames.ORIGIN)
+
+    val origin = headers.get(HttpHeaderNames.ORIGIN)
+    if (cors.isDefined && origin != null && !headers.contains(HttpHeaderNames.ACCESS_CONTROL_REQUEST_METHOD)) {
+      // https://fetch.spec.whatwg.org/#http-redirect-fetch: a cross-origin hop of a cross-origin request taints the origin
+      val currentUri = originalRequest.getUri
+      if (!Cors.isSameOrigin(Cors.serializeOrigin(currentUri), redirectUri) && !Cors.isSameOrigin(origin, currentUri)) {
+        headers.set(HttpHeaderNames.ORIGIN, Cors.NullOrigin)
+      }
+    } else {
+      headers.remove(HttpHeaderNames.ORIGIN)
+    }
 
     if (!keepBody) {
       headers.remove(HttpHeaderNames.CONTENT_TYPE)
@@ -130,7 +147,8 @@ object FollowUpProcessor {
         session,
         httpProtocol,
         defaultCharset,
-        useProxy = !httpProtocol.proxyPart.proxyExceptions.contains(redirectUri.getHost)
+        useProxy = !httpProtocol.proxyPart.proxyExceptions.contains(redirectUri.getHost),
+        cors
       )
 
     if (keepBody) {
@@ -146,7 +164,8 @@ object FollowUpProcessor {
       session: Session,
       httpProtocol: HttpProtocol,
       digestRealm: DigestRealm,
-      defaultCharset: Charset
+      defaultCharset: Charset,
+      cors: Option[Credentials]
   ): Request = {
     val requestBuilder =
       followUpRequestBuilder(
@@ -160,7 +179,8 @@ object FollowUpProcessor {
         session,
         httpProtocol,
         defaultCharset,
-        useProxy = true
+        useProxy = true,
+        cors
       )
         .setRealm(DigestAuthSupport.realmWithAuthorizationGen(session, digestRealm))
 
@@ -175,7 +195,13 @@ object FollowUpProcessor {
    * RFC 9110 section 10.1.1: a 417 in response to a 100-continue expectation means the chain doesn't support expectations, so the request should be repeated
    * without it.
    */
-  def expectationFailedRequest(originalRequest: Request, session: Session, httpProtocol: HttpProtocol, defaultCharset: Charset): Request = {
+  def expectationFailedRequest(
+      originalRequest: Request,
+      session: Session,
+      httpProtocol: HttpProtocol,
+      defaultCharset: Charset,
+      cors: Option[Credentials]
+  ): Request = {
     val requestBuilder =
       followUpRequestBuilder(
         originalRequest.getName + ExpectationFailedSuffix,
@@ -186,7 +212,8 @@ object FollowUpProcessor {
         session,
         httpProtocol,
         defaultCharset,
-        useProxy = true
+        useProxy = true,
+        cors
       )
 
     Option(originalRequest.getBody).foreach(body => requestBuilder.setBodyBuilder(body.newBuilder))

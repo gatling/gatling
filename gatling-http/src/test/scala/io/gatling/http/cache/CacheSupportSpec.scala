@@ -626,7 +626,8 @@ class CacheSupportSpec extends AnyFlatSpecLike with Matchers with EmptySession {
           storeBodyParts = false,
           defaultCharset = configuration.core.charset,
           httpProtocol = protocol,
-          explicitResources = Nil
+          explicitResources = Nil,
+          cors = None
         )
       ),
       next = null,

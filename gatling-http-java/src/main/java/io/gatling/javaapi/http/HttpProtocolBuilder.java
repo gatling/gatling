@@ -268,6 +268,28 @@ public final class HttpProtocolBuilder implements ProtocolBuilder {
   }
 
   /**
+   * Enable CORS, like a browser running fetch or XMLHttpRequest calls: requests carrying a
+   * cross-origin Origin header (see {@link #originHeader(String)}) get a CORS preflight when
+   * needed, their responses are checked and their credentials follow the credentials mode.
+   *
+   * @return a new HttpProtocolBuilder instance
+   */
+  public @NonNull HttpProtocolBuilder enableCors() {
+    return new HttpProtocolBuilder(wrapped.enableCors());
+  }
+
+  /**
+   * Define the credentials mode of the requests, {@link Credentials#SAME_ORIGIN} by default. Only
+   * applies when CORS is enabled.
+   *
+   * @param credentials the credentials mode
+   * @return a new HttpProtocolBuilder instance
+   */
+  public @NonNull HttpProtocolBuilder credentials(@NonNull Credentials credentials) {
+    return new HttpProtocolBuilder(wrapped.credentials(credentials.asScala()));
+  }
+
+  /**
    * Set a header that's common to all HTTP requests
    *
    * @param name the static header name

@@ -50,6 +50,7 @@ class HttpTxSpec extends AnyFlatSpecLike with Matchers {
       storeBodyParts = false,
       defaultCharset = configuration.core.charset,
       explicitResources = Nil,
+      cors = None,
       httpProtocol = httpProtocol
     )
   }

@@ -118,6 +118,8 @@ class HttpCompileTest extends Simulation {
     .localAddresses(List("192.168.1.100", "192.168.1.101"))
     .useAllLocalAddresses
     .disableCaching
+    .enableCors
+    .credentials(Credentials.SameOrigin)
     .disableUrlEncoding
     .silentUri("https://foo\\.com/*")
     .silentResources
@@ -193,6 +195,7 @@ class HttpCompileTest extends Simulation {
     .exec(
       http("Request").get("/").silent.notSilent.disableUrlEncoding.disableFollowRedirect.enableFollowRedirect.ignoreProtocolChecks.ignoreProtocolHeaders
     )
+    .exec(http("Request").get("/").credentials(Credentials.Include).disableCors)
     // check
     .exec(
       http("Request")

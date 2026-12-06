@@ -24,6 +24,7 @@ import io.gatling.core.session._
 import io.gatling.http.ResponseBiTransformer
 import io.gatling.http.check.HttpCheck
 import io.gatling.http.client.Request
+import io.gatling.http.cors.Credentials
 import io.gatling.http.protocol.HttpProtocol
 
 final case class HttpRequestConfig(
@@ -37,6 +38,8 @@ final case class HttpRequestConfig(
     storeBodyParts: Boolean,
     defaultCharset: Charset,
     explicitResources: List[HttpRequestDef],
+    // defined when the request is subject to CORS: CORS enabled on the protocol and not disabled on the request, and an Origin header set
+    cors: Option[Credentials],
     httpProtocol: HttpProtocol
 )
 

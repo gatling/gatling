@@ -25,12 +25,14 @@ private[http] object HttpCaches {
   val FlushCache: Expression[Session] = _.removeAll(
     HttpContentCacheSupport.HttpContentCacheAttributeName,
     PermanentRedirectCacheSupport.HttpPermanentRedirectCacheAttributeName,
-    Http2PriorKnowledgeSupport.Http2PriorKnowledgeAttributeName
+    Http2PriorKnowledgeSupport.Http2PriorKnowledgeAttributeName,
+    CorsPreflightCacheSupport.CorsPreflightCacheAttributeName
   ).success
 }
 
 private[http] final class HttpCaches(val clock: Clock, val configuration: GatlingConfiguration)
     extends HttpContentCacheSupport
     with PermanentRedirectCacheSupport
+    with CorsPreflightCacheSupport
     with DnsCacheSupport
     with ResourceCacheSupport

@@ -57,5 +57,9 @@ final class PollerResponseProcessor(
         val newSession = sessionProcessor.updateSessionCrashed(tx.session, response.startTimestamp, response.endTimestamp)
         statsProcessor.reportStats(tx.fullRequestName, newSession, KO, response, Some(errorMessage))
         newSession
+
+      case CorsFailure(newSession, errorMessage) =>
+        statsProcessor.reportStats(tx.fullRequestName, newSession, KO, response, Some(errorMessage))
+        newSession
     }
 }

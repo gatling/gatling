@@ -34,6 +34,7 @@ import io.gatling.http.check.HttpCheck
 import io.gatling.http.client.{ Http2FlowControlWindows, Http2PriorKnowledge, Request }
 import io.gatling.http.client.realm.Realm
 import io.gatling.http.client.uri.Uri
+import io.gatling.http.cors.Credentials
 import io.gatling.http.fetch.InferredResourceNaming
 import io.gatling.http.request.builder.RequestBuilder
 import io.gatling.http.response.Response
@@ -101,6 +102,8 @@ final case class HttpProtocolBuilder(protocol: HttpProtocol, useOpenSsl: Boolean
   def disableAutoReferer: HttpProtocolBuilder = this.modify(_.protocol.requestPart.autoReferer).setTo(false)
   def disableAutoOrigin: HttpProtocolBuilder = this.modify(_.protocol.requestPart.autoOrigin).setTo(false)
   def disableCaching: HttpProtocolBuilder = this.modify(_.protocol.requestPart.cache).setTo(false)
+  def enableCors: HttpProtocolBuilder = this.modify(_.protocol.requestPart.cors).setTo(true)
+  def credentials(credentials: Credentials): HttpProtocolBuilder = this.modify(_.protocol.requestPart.credentials).setTo(Some(credentials))
   def header(name: CharSequence, value: Expression[String]): HttpProtocolBuilder = this.modify(_.protocol.requestPart.headers)(_ + (name -> value))
   def headers(headers: Map[_ <: CharSequence, String]): HttpProtocolBuilder =
     this.modify(_.protocol.requestPart.headers)(_ ++ headers.view.mapValues(_.el[String]))
@@ -292,6 +295,11 @@ final case class HttpProtocolBuilder(protocol: HttpProtocol, useOpenSsl: Boolean
     }
 
   def build: HttpProtocol = {
+    require(
+      protocol.requestPart.credentials.isEmpty || protocol.requestPart.cors,
+      "credentials(...) only applies when CORS is enabled: add enableCors to the HTTP protocol, or remove credentials(...)"
+    )
+
     if (protocol.proxyPart.proxy.isEmpty) {
       val aliasedHostnames = protocol.dnsPart.hostNameAliases.keySet
       protocol.baseUrls.foreach(preResolve(_, aliasedHostnames))

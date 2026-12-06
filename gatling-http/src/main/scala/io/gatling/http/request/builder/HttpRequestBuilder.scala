@@ -31,6 +31,7 @@ import io.gatling.http.check.HttpCheck
 import io.gatling.http.check.HttpCheckScope._
 import io.gatling.http.check.body.HttpBodyPartialJson
 import io.gatling.http.client.uri.Uri
+import io.gatling.http.cors.Credentials
 import io.gatling.http.engine.response.HttpTracing
 import io.gatling.http.protocol.HttpProtocol
 import io.gatling.http.request._
@@ -49,7 +50,9 @@ object HttpAttributes {
       followRedirect = None,
       responseTransformer = None,
       explicitResources = Nil,
-      requestTimeout = None
+      requestTimeout = None,
+      credentials = None,
+      disableCors = false
     )
 }
 
@@ -61,10 +64,14 @@ final case class HttpAttributes(
     followRedirect: Option[Boolean],
     responseTransformer: Option[ResponseBiTransformer],
     explicitResources: List[HttpRequestBuilder],
-    requestTimeout: Option[FiniteDuration]
+    requestTimeout: Option[FiniteDuration],
+    credentials: Option[Credentials],
+    disableCors: Boolean
 )
 
 object HttpRequestBuilder {
+  private val Logger = com.typesafe.scalalogging.Logger(classOf[HttpRequestBuilder])
+
   def apply(requestName: Expression[String], method: Expression[HttpMethod], urlOrURI: Either[Expression[String], Uri]): HttpRequestBuilder =
     HttpRequestBuilder(
       CommonAttributes(requestName = requestName, method: Expression[HttpMethod], urlOrURI = urlOrURI),
@@ -140,6 +147,19 @@ final case class HttpRequestBuilder(commonAttributes: CommonAttributes, bodyAttr
   def requestTimeout(timeout: FiniteDuration): HttpRequestBuilder =
     this.modify(_.httpAttributes.requestTimeout).setTo(Some(timeout))
 
+  /**
+   * Override the protocol's credentials mode for this request, like `fetch(url, {credentials: ...})`. Only applies when CORS is enabled on the protocol.
+   */
+  def credentials(credentials: Credentials): HttpRequestBuilder =
+    this.modify(_.httpAttributes.credentials).setTo(Some(credentials))
+
+  /**
+   * Don't apply CORS to this request even though it's enabled on the protocol, typically for navigations such as cross-origin form submissions, that carry an
+   * Origin header but aren't CORS requests
+   */
+  def disableCors: HttpRequestBuilder =
+    this.modify(_.httpAttributes.disableCors).setTo(true)
+
   override def build(ctx: ScenarioContext, next: Action): Action = {
     val httpComponents = lookUpHttpComponents(ctx.protocolComponentsRegistry)
     val httpRequest = build(httpComponents.httpCaches, httpComponents.httpProtocol, ctx.throttled, ctx.coreComponents.configuration)
@@ -189,8 +209,18 @@ final case class HttpRequestBuilder(commonAttributes: CommonAttributes, bodyAttr
 
     val resolvedResources = httpAttributes.explicitResources.map(_.build(httpCaches, httpProtocol, throttled, configuration))
 
-    val resolvedRequestExpression =
-      new HttpRequestExpressionBuilder(commonAttributes, bodyAttributes, httpAttributes, httpCaches, httpProtocol, configuration).build
+    if (httpAttributes.credentials.isDefined && !httpProtocol.requestPart.cors) {
+      val requestName = commonAttributes.requestName match {
+        case StaticValueExpression(name) => s"Request $name"
+        case _                           => "A request"
+      }
+      HttpRequestBuilder.Logger.warn(
+        s"$requestName sets credentials(...), which only applies when CORS is enabled: add enableCors to the HTTP protocol, or remove credentials(...)"
+      )
+    }
+
+    val requestExpressionBuilder = new HttpRequestExpressionBuilder(commonAttributes, bodyAttributes, httpAttributes, httpCaches, httpProtocol, configuration)
+    val resolvedRequestExpression = requestExpressionBuilder.build
 
     val checksumAlgorithms: List[ChecksumAlgorithm] =
       sortedChecks
@@ -217,6 +247,7 @@ final case class HttpRequestBuilder(commonAttributes: CommonAttributes, bodyAttr
         storeBodyParts = storeBodyParts,
         defaultCharset = configuration.core.charset,
         explicitResources = resolvedResources,
+        cors = requestExpressionBuilder.cors,
         httpProtocol = httpProtocol
       )
     )

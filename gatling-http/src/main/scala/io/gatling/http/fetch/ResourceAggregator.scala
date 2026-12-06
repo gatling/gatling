@@ -52,6 +52,11 @@ private[http] trait ResourceAggregator {
   def onFollowUp(originalTx: HttpTx, followUpTx: HttpTx): Unit
 
   def onCachedResource(resourceTx: ResourceTx, tx: HttpTx): Unit
+
+  /**
+   * A resource's CORS preflight completed and updated the session, before the resource itself is sent
+   */
+  def onCorsPreflight(session: Session): Unit
 }
 
 private[fetch] final class DefaultResourceAggregator(
@@ -273,4 +278,7 @@ private[fetch] final class DefaultResourceAggregator(
 
   override def onCachedResource(resourceTx: ResourceTx, tx: HttpTx): Unit =
     resourceFetched(tx.session, Remote(resourceTx.uri), OK, tx.silent)
+
+  override def onCorsPreflight(session: Session): Unit =
+    this.session = session
 }

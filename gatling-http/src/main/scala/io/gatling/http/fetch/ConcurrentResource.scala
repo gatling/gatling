@@ -42,7 +42,12 @@ private[gatling] sealed abstract class ConcurrentResource extends Product with S
   ): Validation[HttpRequest] = {
     val requestName = httpProtocol.responsePart.inferredHtmlResourcesNaming(uri)
     val httpRequestDef =
-      new Http(requestName.expressionSuccess).get(uri).header(HttpHeaderNames.ACCEPT, acceptHeader).build(httpCaches, httpProtocol, throttled, configuration)
+      new Http(requestName.expressionSuccess)
+        .get(uri)
+        .header(HttpHeaderNames.ACCEPT, acceptHeader)
+        // browsers fetch inferred resources (images, scripts, stylesheets...) in no-cors mode
+        .disableCors
+        .build(httpCaches, httpProtocol, throttled, configuration)
     httpRequestDef.build(session)
   }
 }

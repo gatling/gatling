@@ -35,8 +35,17 @@ sealed abstract class SessionProcessor(
     checks: List[HttpCheck],
     postChecks: List[Expression[Session]],
     httpCaches: HttpCaches,
-    httpProtocol: HttpProtocol
+    httpProtocol: HttpProtocol,
+    // the credentials mode can forbid storing the response cookies
+    includeCredentials: Boolean
 ) {
+  private def storeCookies(session: Session, response: Response): Session =
+    if (includeCredentials) {
+      CookieSupport.storeCookies(session, request.getUri, response.cookies, response.endTimestamp)
+    } else {
+      session
+    }
+
   def updateSessionCrashed(session: Session, startTimestamp: Long, endTimestamp: Long): Session =
     updateSessionStats(session, startTimestamp, endTimestamp, KO)
 
@@ -56,7 +65,7 @@ sealed abstract class SessionProcessor(
 
   def updatedSession(session: Session, response: Response): (Session, Option[String]) = {
     def updateSessionAfterChecks(s1: Session, status: Status): Session = {
-      val s2 = CookieSupport.storeCookies(s1, request.getUri, response.cookies, response.endTimestamp)
+      val s2 = storeCookies(s1, response)
       val s3 = updateReferer(s2, response)
       val s4 = httpCaches.cacheContent(s3, httpProtocol, request, response.status, response.headers)
       updateSessionStats(s4, response.startTimestamp, response.endTimestamp, status)
@@ -76,21 +85,28 @@ sealed abstract class SessionProcessor(
   }
 
   def updatedRedirectSession(session: Session, response: Response, redirectUri: Uri): Session = {
-    val sessionWithCookieStoreUpdate = CookieSupport.storeCookies(session, request.getUri, response.cookies, response.endTimestamp)
+    val sessionWithCookieStoreUpdate = storeCookies(session, response)
     val sessionWithGroupUpdate = updateSessionStats(sessionWithCookieStoreUpdate, response.startTimestamp, response.endTimestamp, OK)
     cacheRedirect(sessionWithGroupUpdate, response, redirectUri)
   }
 
   def updatedExpectationFailedSession(session: Session, response: Response): Session = {
-    val sessionWithCookieStoreUpdate = CookieSupport.storeCookies(session, request.getUri, response.cookies, response.endTimestamp)
+    val sessionWithCookieStoreUpdate = storeCookies(session, response)
     updateSessionStats(sessionWithCookieStoreUpdate, response.startTimestamp, response.endTimestamp, OK)
   }
 
   def updatedDigestChallengeSession(session: Session, response: Response, challenges: Seq[DigestAuth.Challenge]): Session = {
-    val sessionWithCookieStoreUpdate = CookieSupport.storeCookies(session, request.getUri, response.cookies, response.endTimestamp)
+    val sessionWithCookieStoreUpdate = storeCookies(session, response)
     val sessionWihUpdatedStore = DigestAuthSupport.storeChallenges(sessionWithCookieStoreUpdate, challenges)
     updateSessionStats(sessionWihUpdatedStore, response.startTimestamp, response.endTimestamp, OK)
   }
+
+  /**
+   * The response failed the CORS check: the page's script only sees a network error, so no checks, no caching, no redirect, but Chrome still stores the cookies
+   * when the credentials mode allows it.
+   */
+  def updatedCorsFailedSession(session: Session, response: Response): Session =
+    updateSessionStats(storeCookies(session, response), response.startTimestamp, response.endTimestamp, KO)
 
   private def cacheRedirect(session: Session, response: Response, redirectUri: Uri): Session =
     if (httpProtocol.requestPart.cache && HttpHelper.isPermanentRedirect(response.status)) {
@@ -109,14 +125,16 @@ final class RootSessionProcessor(
     checks: List[HttpCheck],
     postChecks: List[Expression[Session]],
     httpCaches: HttpCaches,
-    httpProtocol: HttpProtocol
+    httpProtocol: HttpProtocol,
+    includeCredentials: Boolean
 ) extends SessionProcessor(
       silent,
       request,
       checks,
       postChecks,
       httpCaches,
-      httpProtocol
+      httpProtocol,
+      includeCredentials
     ) {
   override protected def updateReferer(session: Session, response: Response): Session =
     RefererHandling.storeReferer(request, response, httpProtocol)(session)
@@ -131,14 +149,16 @@ final class ResourceSessionProcessor(
     checks: List[HttpCheck],
     postChecks: List[Expression[Session]],
     httpCaches: HttpCaches,
-    httpProtocol: HttpProtocol
+    httpProtocol: HttpProtocol,
+    includeCredentials: Boolean
 ) extends SessionProcessor(
       silent,
       request,
       checks,
       postChecks,
       httpCaches,
-      httpProtocol
+      httpProtocol,
+      includeCredentials
     ) {
   override protected def updateReferer(session: Session, response: Response): Session = session
 

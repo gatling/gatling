@@ -34,6 +34,7 @@ import io.gatling.http.client.body.is.InputStreamRequestBodyBuilder
 import io.gatling.http.client.body.multipart.{ MultipartFormDataRequestBodyBuilder, Part, StringPart }
 import io.gatling.http.client.body.string.StringRequestBodyBuilder
 import io.gatling.http.client.body.stringchunks.StringChunksRequestBodyBuilder
+import io.gatling.http.cors.Credentials
 import io.gatling.http.protocol.{ HttpProtocol, Remote }
 import io.gatling.http.request.BodyPart
 import io.gatling.http.util.HttpHelper
@@ -61,6 +62,13 @@ final class HttpRequestExpressionBuilder(
 ) extends RequestExpressionBuilder(commonAttributes, httpCaches, httpProtocol, configuration) {
 
   require(bodyAttributes.body.isEmpty || bodyAttributes.bodyParts.isEmpty, "Can't have both a body and body parts!")
+
+  override val cors: Option[Credentials] =
+    if (httpProtocol.requestPart.cors && !httpAttributes.disableCors && hasOriginHeader) {
+      Some(httpAttributes.credentials.orElse(httpProtocol.requestPart.credentials).getOrElse(Credentials.SameOrigin))
+    } else {
+      None
+    }
 
   override protected def configureHeaders(rawHeaders: Map[CharSequence, Expression[String]]): Map[CharSequence, Expression[String]] =
     bodyAttributes.headersBuiltIn match {

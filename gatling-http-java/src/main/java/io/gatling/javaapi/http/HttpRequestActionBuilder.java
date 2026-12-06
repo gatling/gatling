@@ -227,6 +227,28 @@ public final class HttpRequestActionBuilder
   }
 
   /**
+   * Override the protocol's credentials mode for this request, like {@code fetch(url, {credentials:
+   * ...})}. Only applies when CORS is enabled on the protocol.
+   *
+   * @param credentials the credentials mode
+   * @return a new HttpRequestActionBuilder instance
+   */
+  public @NonNull HttpRequestActionBuilder credentials(@NonNull Credentials credentials) {
+    return make(wrapped -> wrapped.credentials(credentials.asScala()));
+  }
+
+  /**
+   * Don't apply CORS to this request even though it's enabled on the protocol, typically for
+   * navigations such as cross-origin form submissions, that carry an Origin header but aren't CORS
+   * requests
+   *
+   * @return a new HttpRequestActionBuilder instance
+   */
+  public @NonNull HttpRequestActionBuilder disableCors() {
+    return make(io.gatling.http.request.builder.HttpRequestBuilder::disableCors);
+  }
+
+  /**
    * Define a transformation on the response before applying the checks.
    *
    * @param f the transformation

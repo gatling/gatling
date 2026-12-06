@@ -78,6 +78,10 @@ public final class RequestBuilder {
     return uri;
   }
 
+  public HttpHeaders getHeaders() {
+    return headers;
+  }
+
   public RequestBuilder setHeaders(HttpHeaders headers) {
     this.headers = headers;
     return this;
