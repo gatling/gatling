@@ -39,7 +39,7 @@ object FollowUpProcessor {
   /**
    * Builds a follow-up request that keeps the original request's settings: only the request line, the headers and the body differ, and the cookies and the
    * HTTP/2 prior knowledge are the ones for the follow-up's remote. Cookies and realm are only set if the credentials mode allows them for the follow-up's
-   * origin.
+   * origin, and the realm is never sent to another origin than the original request's one, like browsers' HTTP authentication cache.
    */
   private def followUpRequestBuilder(
       name: String,
@@ -59,7 +59,7 @@ object FollowUpProcessor {
         .setHeaders(headers)
         .setAutoOrigin(originalRequest.isAutoOrigin)
         .setLocalAddresses(originalRequest.getLocalAddresses)
-        .setRealm(if (includeCredentials) originalRequest.getRealm else null)
+        .setRealm(if (includeCredentials && originalRequest.getUri.isSameBase(uri)) originalRequest.getRealm else null)
         .setRequestTimeout(originalRequest.getRequestTimeout)
         .setSignatureCalculator(originalRequest.getSignatureCalculator)
         .setHttp2Enabled(originalRequest.isHttp2Enabled)
@@ -121,6 +121,11 @@ object FollowUpProcessor {
     val headers = followUpHeaders(originalRequest)
       // the remote might be different
       .remove(HttpHeaderNames.HOST)
+
+    if (!originalRequest.getUri.isSameBase(redirectUri)) {
+      // https://fetch.spec.whatwg.org/#http-redirect-fetch: credentials must not leak to another origin
+      headers.remove(HttpHeaderNames.AUTHORIZATION)
+    }
 
     val origin = headers.get(HttpHeaderNames.ORIGIN)
     if (cors.isDefined && origin != null && !headers.contains(HttpHeaderNames.ACCESS_CONTROL_REQUEST_METHOD)) {

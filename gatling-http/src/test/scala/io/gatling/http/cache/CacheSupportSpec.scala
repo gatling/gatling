@@ -23,6 +23,7 @@ import io.gatling.core.EmptySession
 import io.gatling.core.config.GatlingConfiguration
 import io.gatling.core.session.Session
 import io.gatling.http.client.{ Request, RequestBuilder }
+import io.gatling.http.client.realm.BasicRealm
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.engine.tx.HttpTx
 import io.gatling.http.protocol.HttpProtocol
@@ -548,6 +549,36 @@ class CacheSupportSpec extends AnyFlatSpecLike with Matchers with EmptySession {
 
     tx.request.clientRequest.getHeaders.contains(HttpHeaderNames.COOKIE) shouldBe false
     origTx.request.clientRequest.getHeaders.get(HttpHeaderNames.COOKIE) shouldBe "foo=bar"
+  }
+
+  private def withCredentials(tx: HttpTx): HttpTx = {
+    val request = new RequestBuilder("request", HttpMethod.GET, tx.request.clientRequest.getUri, null)
+      .setHeaders(new DefaultHttpHeaders().add(HttpHeaderNames.AUTHORIZATION, "Bearer secret"))
+      .setRealm(new BasicRealm("user", "password"))
+      .build()
+    tx.copy(request = tx.request.copy(clientRequest = request))
+  }
+
+  it should "keep the Authorization header and the realm on a same-origin redirect" in new RedirectContext {
+    addRedirect("http://example.com/", "http://example.com/new")
+
+    val tx = httpCaches.applyPermanentRedirect(withCredentials(txTo("http://example.com/", session, redirectCount = 0, cache = true)))
+
+    tx.request.clientRequest.getUri shouldBe Uri.create("http://example.com/new")
+    tx.request.clientRequest.getHeaders.get(HttpHeaderNames.AUTHORIZATION) shouldBe "Bearer secret"
+    tx.request.clientRequest.getRealm shouldBe a[BasicRealm]
+  }
+
+  it should "drop the Authorization header and the realm on a cross-origin redirect" in new RedirectContext {
+    addRedirect("http://example.com/", "http://gatling.io/")
+
+    val origTx = withCredentials(txTo("http://example.com/", session, redirectCount = 0, cache = true))
+    val tx = httpCaches.applyPermanentRedirect(origTx)
+
+    tx.request.clientRequest.getUri shouldBe Uri.create("http://gatling.io/")
+    tx.request.clientRequest.getHeaders.contains(HttpHeaderNames.AUTHORIZATION) shouldBe false
+    tx.request.clientRequest.getRealm shouldBe null
+    origTx.request.clientRequest.getHeaders.get(HttpHeaderNames.AUTHORIZATION) shouldBe "Bearer secret"
   }
 
   it should "return updated transaction with single redirect" in new RedirectContext {

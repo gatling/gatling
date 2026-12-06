@@ -78,16 +78,23 @@ private[cache] trait PermanentRedirectCacheSupport {
       session: Session,
       redirectCount: Int,
       namingStrategy: (Uri, String, Int) => String
-  ): Request =
+  ): Request = {
+    // copy, as the original request, such as the inferred resources ones, can be shared amongst virtual users and must never be mutated
+    val headers = request.getHeaders.copy().remove(HttpHeaderNames.COOKIE)
+    // https://fetch.spec.whatwg.org/#http-redirect-fetch: credentials must not leak to another origin
+    val sameOrigin = request.getUri.isSameBase(redirectUri)
+    if (!sameOrigin) {
+      headers.remove(HttpHeaderNames.AUTHORIZATION)
+    }
+
     new RequestBuilder(namingStrategy(redirectUri, requestName, redirectCount), request.getMethod, redirectUri, request.getNameResolver)
-      // copy, as the original request, such as the inferred resources ones, can be shared amongst virtual users and must never be mutated
-      .setHeaders(request.getHeaders.copy().remove(HttpHeaderNames.COOKIE))
+      .setHeaders(headers)
       .setCookies(CookieSupport.getStoredCookies(session, redirectUri).asJava)
       .setBodyBuilder(if (request.getBody != null) request.getBody.newBuilder else null)
       .setRequestTimeout(request.getRequestTimeout)
       .setAutoOrigin(request.isAutoOrigin)
       .setLocalAddresses(request.getLocalAddresses)
-      .setRealm(request.getRealm)
+      .setRealm(if (sameOrigin) request.getRealm else null)
       .setProxyServer(request.getProxyServer)
       .setSignatureCalculator(request.getSignatureCalculator)
       .setHttp2Enabled(request.isHttp2Enabled)
@@ -95,6 +102,7 @@ private[cache] trait PermanentRedirectCacheSupport {
       .setWsSubprotocol(request.getWsSubprotocol)
       .setDefaultCharset(configuration.core.charset)
       .build
+  }
 
   def applyPermanentRedirect(origTx: HttpTx): HttpTx = {
     val httpProtocol = origTx.request.requestConfig.httpProtocol

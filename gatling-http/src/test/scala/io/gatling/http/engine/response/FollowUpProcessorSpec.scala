@@ -25,7 +25,7 @@ import io.gatling.http.cache.Http2PriorKnowledgeSupport
 import io.gatling.http.client.{ Http2FlowControlWindows, Http2PriorKnowledge, Request, RequestBuilder }
 import io.gatling.http.client.body.string.StringRequestBodyBuilder
 import io.gatling.http.client.proxy.HttpProxyServer
-import io.gatling.http.client.realm.DigestRealm
+import io.gatling.http.client.realm.{ BasicRealm, DigestRealm }
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.protocol.{ HttpProtocol, HttpProtocolBuilder }
 
@@ -103,6 +103,45 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
     redirect.getHttp2PriorKnowledge shouldBe Http2PriorKnowledge.HTTP2_SUPPORTED
     redirect.getHeaders.get(HttpHeaderNames.HOST) shouldBe "other.gatling.io"
     keepsOriginalRequestUnchanged(original, originalHeaders)
+  }
+
+  private def redirectWithCredentials(original: Request, redirectUri: String): Request =
+    FollowUpProcessor.redirectRequest(
+      "original",
+      original,
+      session,
+      HttpResponseStatus.FOUND,
+      httpProtocol,
+      Uri.create(redirectUri),
+      UTF_8,
+      1,
+      None
+    )
+
+  private def requestWithAuthorizationHeader(): Request =
+    new RequestBuilder("original", HttpMethod.GET, Uri.create("https://gatling.io/foo"), null)
+      .setHeaders(new DefaultHttpHeaders().add(HttpHeaderNames.AUTHORIZATION, "Bearer secret"))
+      .build
+
+  private def requestWithRealm(): Request =
+    new RequestBuilder("original", HttpMethod.GET, Uri.create("https://gatling.io/foo"), null)
+      .setRealm(new BasicRealm("user", "password"))
+      .build
+
+  it should "keep the Authorization header and the realm on a same-origin redirect" in {
+    redirectWithCredentials(requestWithAuthorizationHeader(), "https://gatling.io/bar").getHeaders.get(HttpHeaderNames.AUTHORIZATION) shouldBe "Bearer secret"
+    redirectWithCredentials(requestWithRealm(), "https://gatling.io/bar").getRealm shouldBe a[BasicRealm]
+  }
+
+  it should "drop the Authorization header and the realm on a cross-origin redirect, like the Fetch spec and Chrome" in {
+    for (redirectUri <- List("https://other.gatling.io/bar", "http://gatling.io/bar", "https://gatling.io:8443/bar")) {
+      withClue(s"redirect to $redirectUri: ") {
+        val original = requestWithAuthorizationHeader()
+        redirectWithCredentials(original, redirectUri).getHeaders.contains(HttpHeaderNames.AUTHORIZATION) shouldBe false
+        original.getHeaders.get(HttpHeaderNames.AUTHORIZATION) shouldBe "Bearer secret"
+        redirectWithCredentials(requestWithRealm(), redirectUri).getRealm shouldBe null
+      }
+    }
   }
 
   "digestChallengeRequest" should "keep the original request's settings, including the proxy" in {
