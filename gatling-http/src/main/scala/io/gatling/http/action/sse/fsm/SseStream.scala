@@ -20,6 +20,7 @@ import java.io.IOException
 import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
 
+import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
 import io.gatling.commons.util.Clock
@@ -38,7 +39,7 @@ import io.gatling.http.util.{ HttpHelper, SslContexts }
 
 import com.typesafe.scalalogging.StrictLogging
 import io.netty.handler.codec.http.{ HttpHeaderNames, HttpHeaders, HttpResponseStatus }
-import io.netty.handler.codec.http.cookie.Cookie
+import io.netty.handler.codec.http.cookie.{ ClientCookieEncoder, Cookie }
 import io.netty.util.AsciiString
 
 /**
@@ -87,9 +88,11 @@ final class SseStream(
   // reconnections target the URL the last connection was redirected to, whatever the redirect status.
   // Permanent redirects are not stored in the HTTP cache (PermanentRedirectCacheSupport): reconnections already skip them.
   private var connectRequest = initialConnectRequest
+  // the session the stream was opened with, plus every cookie the stream received since (redirects and responses, reconnections included),
+  // so that, like Chrome with its cookie jar, reconnections send them, eg a load balancer's sticky session cookie
+  private var cookieSession = originalSession
   // state of the current connection attempt's redirect chain
   private var redirectCount = 0
-  private var redirectSession = originalSession
   private var redirectCookies: List[SseResponseCookies] = Nil
 
   def followRedirect: Boolean = httpProtocol.responsePart.followRedirect
@@ -97,8 +100,12 @@ final class SseStream(
   def connect(): Unit = {
     logger.debug("(re-)connecting stream")
     redirectCount = 0
-    redirectSession = originalSession
     redirectCookies = Nil
+
+    val cookies = CookieSupport.getStoredCookies(cookieSession, connectRequest.getUri)
+    if (cookies.nonEmpty) {
+      connectRequest.getHeaders.set(HttpHeaderNames.COOKIE, ClientCookieEncoder.LAX.encode(cookies.asJava))
+    }
 
     lastEventId.foreach { lastEventId =>
       connectRequest.getHeaders.set(SseStream.LastEventIdHeaderName, lastEventId)
@@ -140,14 +147,14 @@ final class SseStream(
             val cookies = HttpHelper.responseCookies(headers)
             if (cookies.nonEmpty) {
               val now = clock.nowMillis
-              redirectSession = CookieSupport.storeCookies(redirectSession, currentUri, cookies, now)
+              cookieSession = CookieSupport.storeCookies(cookieSession, currentUri, cookies, now)
               redirectCookies = SseResponseCookies(currentUri, cookies, now) :: redirectCookies
             }
             redirectCount += 1
             connectRequest = FollowUpProcessor.redirectRequest(
               initialConnectRequest.getName,
               connectRequest,
-              redirectSession,
+              cookieSession,
               status,
               httpProtocol,
               redirectUri,
@@ -178,8 +185,13 @@ final class SseStream(
         logger.debug("Stream connected while in state Connecting. Processing.")
         state = SseStreamState.Connected(listener)
         val allCookies =
-          if (cookies.isEmpty) redirectCookies.reverse
-          else (SseResponseCookies(connectRequest.getUri, cookies, clock.nowMillis) :: redirectCookies).reverse
+          if (cookies.isEmpty) {
+            redirectCookies.reverse
+          } else {
+            val responseCookies = SseResponseCookies(connectRequest.getUri, cookies, clock.nowMillis)
+            cookieSession = CookieSupport.storeCookies(cookieSession, responseCookies.uri, responseCookies.cookies, responseCookies.timestamp)
+            (responseCookies :: redirectCookies).reverse
+          }
         fsm.onSseStreamConnected(allCookies)
 
       case SseStreamState.Connected(listener) =>

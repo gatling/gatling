@@ -218,6 +218,48 @@ class SseIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
     }
   }
 
+  it should "send the cookies set by the previous connection when reconnecting, like Chrome" in {
+    val sseRequests = new AtomicInteger
+    val handler: Handler = {
+      case HttpRequest(HttpMethod.GET, "/redirect") => redirect(HttpResponseStatus.FOUND, "/sse", Some("redirectCookie" -> "foo"))
+      case HttpRequest(HttpMethod.GET, "/sse")      =>
+        sseRequests.getAndIncrement() match {
+          case 0 =>
+            // first connection sets a sticky session cookie, then drops after one event
+            ctx => {
+              val response = new DefaultHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK)
+              response.headers
+                .set(NettyHeaderNames.CONTENT_TYPE, "text/event-stream")
+                .set(NettyHeaderNames.TRANSFER_ENCODING, NettyHeaderValues.CHUNKED)
+                .set(NettyHeaderNames.SET_COOKIE, ServerCookieEncoder.STRICT.encode(new DefaultCookie("sticky", "1")))
+              ctx.write(response)
+              ctx.writeAndFlush(new DefaultHttpContent(Unpooled.copiedBuffer("retry: 100\nid: 1\ndata: one\n\n", UTF_8)))
+              ctx.channel.close()
+            }
+          case _ => sendEvents("data: two\n\n")
+        }
+    }
+
+    runWithHttpServer(handler) { implicit httpServer =>
+      val session = runScenario(
+        scenario("sse").exec(
+          sse("connect").get("/redirect").await(1.second)(sse.checkMessage("one").check(jsonPath("$.data").is("one"))),
+          sse("reconnected").setCheck.await(2.seconds)(sse.checkMessage("two").check(jsonPath("$.data").is("two"))),
+          sse("close").close
+        )
+      )
+
+      session.isFailed shouldBe false
+      verifyRequestTo("/redirect")
+      val reconnection = httpServer.requests.asScala.filter(_.uri == "/sse").toList match {
+        case List(_, reconnection) => reconnection
+        case requests              => fail(s"Expected 2 requests to /sse, got ${requests.size}")
+      }
+      checkCookie("redirectCookie", "foo")(reconnection)
+      checkCookie("sticky", "1")(reconnection)
+    }
+  }
+
   it should "keep Last-Event-ID when a reconnection is redirected" in {
     val sseRequests = new AtomicInteger
     val handler: Handler = {
