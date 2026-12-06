@@ -65,6 +65,7 @@ final class SseConnect(
               statsEngine,
               httpComponents.httpEngine,
               httpComponents.httpProtocol,
+              coreComponents.configuration.core.charset,
               clock
             )
 

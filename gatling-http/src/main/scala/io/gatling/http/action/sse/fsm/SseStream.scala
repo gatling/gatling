@@ -16,7 +16,11 @@
 
 package io.gatling.http.action.sse.fsm
 
+import java.io.IOException
+import java.nio.charset.Charset
 import java.util.concurrent.TimeUnit
+
+import scala.util.control.NonFatal
 
 import io.gatling.commons.util.Clock
 import io.gatling.commons.util.Throwables._
@@ -25,11 +29,22 @@ import io.gatling.core.stats.StatsEngine
 import io.gatling.http.action.sse.SseListener
 import io.gatling.http.client.Request
 import io.gatling.http.client.impl.PrematureCloseException
+import io.gatling.http.client.uri.Uri
+import io.gatling.http.cookie.CookieSupport
 import io.gatling.http.engine.HttpEngine
-import io.gatling.http.util.SslContexts
+import io.gatling.http.engine.response.FollowUpProcessor
+import io.gatling.http.protocol.HttpProtocol
+import io.gatling.http.util.{ HttpHelper, SslContexts }
 
 import com.typesafe.scalalogging.StrictLogging
+import io.netty.handler.codec.http.{ HttpHeaderNames, HttpHeaders, HttpResponseStatus }
+import io.netty.handler.codec.http.cookie.Cookie
 import io.netty.util.AsciiString
+
+/**
+ * Cookies received while connecting, to be stored in the virtual user's session once connected
+ */
+final case class SseResponseCookies(uri: Uri, cookies: List[Cookie], timestamp: Long)
 
 sealed trait SseStreamState
 object SseStreamState {
@@ -39,6 +54,14 @@ object SseStreamState {
   case object Closed extends SseStreamState
 }
 
+final class SseTooManyRedirectsException(maxRedirects: Int) extends IOException(s"Too many redirects, max is $maxRedirects") {
+  override def fillInStackTrace(): Throwable = this
+}
+
+final class SseMissingLocationException extends IOException("Redirect status, yet no Location header") {
+  override def fillInStackTrace(): Throwable = this
+}
+
 object SseStream {
   private val LastEventIdHeaderName = new AsciiString("Last-Event-ID")
   private val DefaultRetryDelayInMillis = 3000
@@ -46,10 +69,11 @@ object SseStream {
 
 final class SseStream(
     originalSession: Session,
-    connectRequest: Request,
+    initialConnectRequest: Request,
     connectActionName: String,
     userSslContexts: Option[SslContexts],
-    shareConnections: Boolean,
+    httpProtocol: HttpProtocol,
+    defaultCharset: Charset,
     httpEngine: HttpEngine,
     statsEngine: StatsEngine,
     clock: Clock
@@ -59,11 +83,22 @@ final class SseStream(
   private var state: SseStreamState = _
   private var lastEventId: Option[String] = None
   private var retryDelayInMillis = SseStream.DefaultRetryDelayInMillis
+  // like Chrome and the WHATWG spec (which refetch the same request, whose URL is updated by its redirects),
+  // reconnections target the URL the last connection was redirected to, whatever the redirect status.
+  // Permanent redirects are not stored in the HTTP cache (PermanentRedirectCacheSupport): reconnections already skip them.
+  private var connectRequest = initialConnectRequest
+  // state of the current connection attempt's redirect chain
+  private var redirectCount = 0
+  private var redirectSession = originalSession
+  private var redirectCookies: List[SseResponseCookies] = Nil
+
+  def followRedirect: Boolean = httpProtocol.responsePart.followRedirect
 
   def connect(): Unit = {
     logger.debug("(re-)connecting stream")
-    val listener = new SseListener(this)
-    state = SseStreamState.Connecting(listener)
+    redirectCount = 0
+    redirectSession = originalSession
+    redirectCookies = Nil
 
     lastEventId.foreach { lastEventId =>
       connectRequest.getHeaders.set(SseStream.LastEventIdHeaderName, lastEventId)
@@ -72,22 +107,80 @@ final class SseStream(
     // [e]
     //
     // [e]
+    sendConnectRequest()
+  }
+
+  private def sendConnectRequest(): Unit = {
+    val listener = new SseListener(this)
+    state = SseStreamState.Connecting(listener)
     httpEngine.executeRequest(
       connectRequest,
       originalSession.userId,
-      shareConnections,
+      httpProtocol.enginePart.shareConnections,
       originalSession.eventLoop,
       listener,
       userSslContexts
     )
   }
 
-  def connected(): Unit =
+  def redirected(status: HttpResponseStatus, headers: HttpHeaders): Unit =
+    state match {
+      case SseStreamState.Connecting(_) =>
+        val location = headers.get(HttpHeaderNames.LOCATION)
+        if (redirectCount >= httpProtocol.responsePart.maxRedirects) {
+          crash(new SseTooManyRedirectsException(httpProtocol.responsePart.maxRedirects))
+        } else if (location == null) {
+          crash(new SseMissingLocationException)
+        } else {
+          // the listener is already closed and would swallow any exception, eg a malformed Location, so we must crash ourselves
+          try {
+            val currentUri = connectRequest.getUri
+            val redirectUri = HttpHelper.resolveFromUri(currentUri, location)
+            logger.debug(s"Stream redirected with status ${status.code} to $redirectUri")
+            val cookies = HttpHelper.responseCookies(headers)
+            if (cookies.nonEmpty) {
+              val now = clock.nowMillis
+              redirectSession = CookieSupport.storeCookies(redirectSession, currentUri, cookies, now)
+              redirectCookies = SseResponseCookies(currentUri, cookies, now) :: redirectCookies
+            }
+            redirectCount += 1
+            connectRequest = FollowUpProcessor.redirectRequest(
+              initialConnectRequest.getName,
+              connectRequest,
+              redirectSession,
+              status,
+              httpProtocol,
+              redirectUri,
+              defaultCharset,
+              redirectCount,
+              None
+            )
+            sendConnectRequest()
+          } catch {
+            case NonFatal(e) => crash(e)
+          }
+        }
+
+      case SseStreamState.Closing(_) =>
+        logger.debug("Stream redirected while state was Closing. Closing.")
+        state = SseStreamState.Closed
+
+      case SseStreamState.Connected(listener) =>
+        illegalState(listener, "Invalid state: stream was redirected while state was Connected. Please report.")
+
+      case SseStreamState.Closed =>
+        illegalState(null, "Invalid state: stream was redirected while state was Closed. Please report.")
+    }
+
+  def connected(cookies: List[Cookie]): Unit =
     state match {
       case SseStreamState.Connecting(listener) =>
         logger.debug("Stream connected while in state Connecting. Processing.")
         state = SseStreamState.Connected(listener)
-        fsm.onSseStreamConnected()
+        val allCookies =
+          if (cookies.isEmpty) redirectCookies.reverse
+          else (SseResponseCookies(connectRequest.getUri, cookies, clock.nowMillis) :: redirectCookies).reverse
+        fsm.onSseStreamConnected(allCookies)
 
       case SseStreamState.Connected(listener) =>
         illegalState(listener, "Invalid state: stream was connected while state was Connected. Please report.")

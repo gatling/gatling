@@ -34,7 +34,7 @@ final case class NextSseState(state: SseState, afterStateUpdate: () => Unit = Ne
 abstract class SseState(fsm: SseFsm) extends StrictLogging {
   private val stateName = getClass.getSimpleName
 
-  def onSseStreamConnected(timestamp: Long): NextSseState =
+  def onSseStreamConnected(cookies: List[SseResponseCookies], timestamp: Long): NextSseState =
     onIllegalState(s"Can't call onSseStreamConnected in $stateName state", timestamp)
 
   def onSetCheck(actionName: String, checkSequences: List[SseMessageCheckSequence], session: Session, next: Action): NextSseState =

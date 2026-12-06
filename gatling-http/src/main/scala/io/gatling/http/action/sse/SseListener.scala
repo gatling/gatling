@@ -20,6 +20,7 @@ import java.io.IOException
 
 import io.gatling.http.action.sse.fsm._
 import io.gatling.http.client.{ HttpListener, Request }
+import io.gatling.http.util.HttpHelper
 
 import com.typesafe.scalalogging.StrictLogging
 import io.netty.buffer.ByteBuf
@@ -59,7 +60,7 @@ final class SseListener(stream: SseStream) extends HttpListener with StrictLoggi
       status match {
         case HttpResponseStatus.OK =>
           if (contentType != null && contentType.startsWith(HttpHeaderValues.TEXT_EVENT_STREAM.toString)) {
-            stream.connected()
+            stream.connected(HttpHelper.responseCookies(headers))
           } else {
             onThrowable(new SseInvalidContentTypeException(contentType))
           }
@@ -67,6 +68,11 @@ final class SseListener(stream: SseStream) extends HttpListener with StrictLoggi
         case HttpResponseStatus.NO_CONTENT =>
           stream.endOfStream()
           closeChannel()
+
+        case _ if HttpHelper.isRedirect(status) && stream.followRedirect =>
+          // the redirect response body is of no interest, the stream is re-established against the Location
+          closeChannel()
+          stream.redirected(status, headers)
 
         case _ => onThrowable(new SseInvalidStatusException(status.code))
       }

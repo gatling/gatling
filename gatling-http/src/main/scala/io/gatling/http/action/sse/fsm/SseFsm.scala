@@ -16,6 +16,7 @@
 
 package io.gatling.http.action.sse.fsm
 
+import java.nio.charset.Charset
 import java.util.concurrent.{ ScheduledFuture, TimeUnit }
 
 import scala.concurrent.duration.FiniteDuration
@@ -48,6 +49,7 @@ object SseFsm {
       statsEngine: StatsEngine,
       httpEngine: HttpEngine,
       httpProtocol: HttpProtocol,
+      defaultCharset: Charset,
       clock: Clock
   ): SseFsm = {
     val stream = new SseStream(
@@ -55,7 +57,8 @@ object SseFsm {
       connectRequest,
       connectActionName,
       SslContextSupport.sslContexts(session),
-      httpProtocol.enginePart.shareConnections,
+      httpProtocol,
+      defaultCharset,
       httpEngine: HttpEngine,
       statsEngine: StatsEngine,
       clock: Clock
@@ -128,8 +131,8 @@ final class SseFsm(
   def onPerformInitialConnect(session: Session, initialConnectNext: Action): Unit =
     execute(SseConnectingState.gotoConnecting(this, session, initialConnectNext))
 
-  def onSseStreamConnected(): Unit =
-    execute(currentState.onSseStreamConnected(clock.nowMillis))
+  def onSseStreamConnected(cookies: List[SseResponseCookies]): Unit =
+    execute(currentState.onSseStreamConnected(cookies, clock.nowMillis))
 
   def onSetCheck(actionName: String, checkSequences: List[SseMessageCheckSequence], session: Session, next: Action): Unit = {
     unmatchedInboundMessageBuffer.clear()

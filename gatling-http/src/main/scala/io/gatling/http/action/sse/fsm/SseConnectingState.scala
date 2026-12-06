@@ -21,6 +21,7 @@ import io.gatling.commons.util.Throwables._
 import io.gatling.core.action.Action
 import io.gatling.core.session.Session
 import io.gatling.http.check.sse.SseMessageCheckSequence
+import io.gatling.http.cookie.CookieSupport
 
 import com.typesafe.scalalogging.StrictLogging
 import io.netty.handler.codec.http.HttpResponseStatus
@@ -37,8 +38,12 @@ object SseConnectingState {
 final class SseConnectingState(fsm: SseFsm, session: Session, next: Action, connectStart: Long) extends SseState(fsm) with StrictLogging {
   import fsm._
 
-  override def onSseStreamConnected(connectEnd: Long): NextSseState = {
-    val sessionWithGroupTimings = logResponse(session, connectActionName, connectStart, connectEnd, OK, SseConnectingState.SseConnectSuccessStatusCode, None)
+  override def onSseStreamConnected(cookies: List[SseResponseCookies], connectEnd: Long): NextSseState = {
+    val sessionWithCookies = cookies.foldLeft(session) { (session, responseCookies) =>
+      CookieSupport.storeCookies(session, responseCookies.uri, responseCookies.cookies, responseCookies.timestamp)
+    }
+    val sessionWithGroupTimings =
+      logResponse(sessionWithCookies, connectActionName, connectStart, connectEnd, OK, SseConnectingState.SseConnectSuccessStatusCode, None)
 
     connectCheckSequence match {
       case SseMessageCheckSequence(timeout, currentCheck :: remainingChecks) :: remainingCheckSequences =>
