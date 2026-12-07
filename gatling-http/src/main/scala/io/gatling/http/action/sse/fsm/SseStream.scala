@@ -31,6 +31,7 @@ import io.gatling.http.action.sse.SseListener
 import io.gatling.http.client.Request
 import io.gatling.http.client.impl.PrematureCloseException
 import io.gatling.http.client.uri.Uri
+import io.gatling.http.client.util.HttpUtils
 import io.gatling.http.cookie.CookieSupport
 import io.gatling.http.engine.HttpEngine
 import io.gatling.http.engine.response.FollowUpProcessor
@@ -39,7 +40,7 @@ import io.gatling.http.util.{ HttpHelper, SslContexts }
 
 import com.typesafe.scalalogging.StrictLogging
 import io.netty.handler.codec.http.{ HttpHeaderNames, HttpHeaders, HttpResponseStatus }
-import io.netty.handler.codec.http.cookie.{ ClientCookieEncoder, Cookie }
+import io.netty.handler.codec.http.cookie.Cookie
 import io.netty.util.AsciiString
 
 /**
@@ -102,9 +103,11 @@ final class SseStream(
     redirectCount = 0
     redirectCookies = Nil
 
-    val cookies = CookieSupport.getStoredCookies(cookieSession, connectRequest.getUri)
-    if (cookies.nonEmpty) {
-      connectRequest.getHeaders.set(HttpHeaderNames.COOKIE, ClientCookieEncoder.LAX.encode(cookies.asJava))
+    // the Cookie header the user set is merged with the stored cookies, not overridden
+    val cookieHeader =
+      HttpUtils.mergeCookieHeader(connectRequest.getUserCookieHeader, CookieSupport.getStoredCookies(cookieSession, connectRequest.getUri).asJava)
+    if (cookieHeader != null) {
+      connectRequest.getHeaders.set(HttpHeaderNames.COOKIE, cookieHeader)
     }
 
     lastEventId.foreach { lastEventId =>

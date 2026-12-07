@@ -39,7 +39,13 @@ import io.gatling.shared.util.StringBuilderPool;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpHeaderValues;
 import io.netty.handler.codec.http.HttpHeaders;
+import io.netty.handler.codec.http.cookie.ClientCookieEncoder;
+import io.netty.handler.codec.http.cookie.Cookie;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class HttpUtils {
@@ -162,5 +168,40 @@ public final class HttpUtils {
 
   public static boolean isConnectionClose(HttpHeaders headers) {
     return headers.contains(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE, true);
+  }
+
+  /**
+   * Merges the Cookie header the user set with the cookies stored for the request into one header,
+   * as RFC 6265 section 5.4 forbids several: the user's cookies come first and win over the stored
+   * ones with the same name.
+   *
+   * @param userCookieHeader the Cookie header the user set, possibly null
+   * @param storedCookies the cookies stored for the request, possibly null
+   * @return the Cookie header value, null if there's none
+   */
+  public static String mergeCookieHeader(String userCookieHeader, List<Cookie> storedCookies) {
+    if (storedCookies == null || storedCookies.isEmpty()) {
+      return userCookieHeader;
+    }
+    if (userCookieHeader == null) {
+      return ClientCookieEncoder.LAX.encode(storedCookies);
+    }
+
+    Set<String> userCookieNames = new HashSet<>();
+    for (String pair : userCookieHeader.split(";")) {
+      int eq = pair.indexOf('=');
+      userCookieNames.add((eq == -1 ? pair : pair.substring(0, eq)).trim());
+    }
+
+    List<Cookie> nonOverriddenStoredCookies = new ArrayList<>(storedCookies.size());
+    for (Cookie cookie : storedCookies) {
+      if (!userCookieNames.contains(cookie.name())) {
+        nonOverriddenStoredCookies.add(cookie);
+      }
+    }
+
+    return nonOverriddenStoredCookies.isEmpty()
+        ? userCookieHeader
+        : userCookieHeader + "; " + ClientCookieEncoder.LAX.encode(nonOverriddenStoredCookies);
   }
 }

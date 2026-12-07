@@ -35,6 +35,8 @@ public final class Request {
   private final Uri uri;
   private final HttpHeaders headers;
   private final List<Cookie> cookies;
+  // the Cookie header the user set, before the stored cookies were merged into it
+  private final String userCookieHeader;
   private final RequestBody body;
   private final long requestTimeout;
   private final boolean autoOrigin;
@@ -57,6 +59,7 @@ public final class Request {
       Uri uri,
       HttpHeaders headers,
       List<Cookie> cookies,
+      String userCookieHeader,
       RequestBody body,
       long requestTimeout,
       boolean autoOrigin,
@@ -77,6 +80,7 @@ public final class Request {
     this.uri = uri;
     this.headers = headers;
     this.cookies = cookies;
+    this.userCookieHeader = userCookieHeader;
     this.body = body;
     this.requestTimeout = requestTimeout;
     this.autoOrigin = autoOrigin;
@@ -101,6 +105,7 @@ public final class Request {
         this.uri,
         this.headers.copy(),
         this.cookies,
+        this.userCookieHeader,
         this.body,
         this.requestTimeout,
         this.autoOrigin,
@@ -125,6 +130,7 @@ public final class Request {
         uri,
         this.headers,
         this.cookies,
+        this.userCookieHeader,
         this.body,
         this.requestTimeout,
         this.autoOrigin,
@@ -149,6 +155,7 @@ public final class Request {
         this.uri,
         this.headers,
         this.cookies,
+        this.userCookieHeader,
         body,
         this.requestTimeout,
         this.autoOrigin,
@@ -173,6 +180,7 @@ public final class Request {
         this.uri,
         this.headers,
         this.cookies,
+        this.userCookieHeader,
         this.body,
         this.requestTimeout,
         this.autoOrigin,
@@ -208,6 +216,10 @@ public final class Request {
 
   public List<Cookie> getCookies() {
     return cookies;
+  }
+
+  public String getUserCookieHeader() {
+    return userCookieHeader;
   }
 
   public RequestBody getBody() {

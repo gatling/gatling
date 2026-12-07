@@ -17,7 +17,6 @@
 package io.gatling.http.client;
 
 import static io.gatling.http.client.util.HttpUtils.*;
-import static io.gatling.http.client.util.MiscUtils.isNonEmpty;
 import static io.netty.handler.codec.http.HttpHeaderNames.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -34,7 +33,6 @@ import io.gatling.http.client.uri.Uri;
 import io.netty.handler.codec.http.DefaultHttpHeaders;
 import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.HttpMethod;
-import io.netty.handler.codec.http.cookie.ClientCookieEncoder;
 import io.netty.handler.codec.http.cookie.Cookie;
 import io.netty.util.AsciiString;
 import java.nio.charset.Charset;
@@ -223,8 +221,13 @@ public final class RequestBuilder {
       }
     }
 
-    if (isNonEmpty(cookies)) {
-      headers.set(COOKIE, ClientCookieEncoder.LAX.encode(cookies));
+    // a Cookie header set by the user is merged with the stored cookies, not overridden
+    List<String> userCookieHeaders = headers.getAll(COOKIE);
+    String userCookieHeader =
+        userCookieHeaders.isEmpty() ? null : String.join("; ", userCookieHeaders);
+    String cookieHeader = mergeCookieHeader(userCookieHeader, cookies);
+    if (cookieHeader != null) {
+      headers.set(COOKIE, cookieHeader);
     }
 
     // like Chrome, a WebSocket handshake always has an Origin, even though it's a GET
@@ -266,6 +269,7 @@ public final class RequestBuilder {
         uri,
         headers,
         cookies != null ? cookies : Collections.emptyList(),
+        userCookieHeader,
         body,
         requestTimeout,
         autoOrigin,

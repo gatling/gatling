@@ -626,6 +626,7 @@ class CacheSupportSpec extends AnyFlatSpecLike with Matchers with EmptySession {
       new DefaultHttpHeaders,
       ju.Collections.emptyList(),
       null,
+      null,
       0L,
       false,
       null,

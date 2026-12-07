@@ -77,6 +77,7 @@ class HttpTxSpec extends AnyFlatSpecLike with Matchers {
       new DefaultHttpHeaders,
       ju.Collections.emptyList(),
       null,
+      null,
       0L,
       false,
       null,

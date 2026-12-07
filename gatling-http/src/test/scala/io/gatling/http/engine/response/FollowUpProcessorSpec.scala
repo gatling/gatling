@@ -19,8 +19,11 @@ package io.gatling.http.engine.response
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.function.{ Function => JFunction }
 
+import scala.jdk.CollectionConverters._
+
 import io.gatling.core.EmptySession
 import io.gatling.core.config.GatlingConfiguration
+import io.gatling.core.session.Session
 import io.gatling.http.cache.Http2PriorKnowledgeSupport
 import io.gatling.http.client.{ Http2FlowControlWindows, Http2PriorKnowledge, Request, RequestBuilder }
 import io.gatling.http.client.body.string.StringRequestBodyBuilder
@@ -28,9 +31,11 @@ import io.gatling.http.client.proxy.HttpProxyServer
 import io.gatling.http.client.realm.{ BasicRealm, DigestRealm }
 import io.gatling.http.client.referrer.{ Referrer, ReferrerPolicy }
 import io.gatling.http.client.uri.Uri
+import io.gatling.http.cookie.CookieSupport
 import io.gatling.http.protocol.{ HttpProtocol, HttpProtocolBuilder }
 
 import io.netty.handler.codec.http.{ DefaultHttpHeaders, EmptyHttpHeaders, HttpHeaderNames, HttpHeaderValues, HttpHeaders, HttpMethod, HttpResponseStatus }
+import io.netty.handler.codec.http.cookie.DefaultCookie
 import org.scalatest.flatspec.AnyFlatSpecLike
 import org.scalatest.matchers.should.Matchers
 
@@ -53,7 +58,7 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
       .setHeaders(
         new DefaultHttpHeaders()
           .add("X-Custom", "foo")
-          .add(HttpHeaderNames.COOKIE, "stale=cookie")
+          .add(HttpHeaderNames.COOKIE, "user=cookie")
           .add(HttpHeaderNames.EXPECT, HttpHeaderValues.CONTINUE)
       )
       .setBodyBuilder(new StringRequestBodyBuilder("Hello World"))
@@ -71,7 +76,6 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
     followUp.isHttp2Enabled shouldBe true
     followUp.getHttp2FlowControlWindows shouldBe windows
     followUp.getHeaders.get("X-Custom") shouldBe "foo"
-    followUp.getHeaders.contains(HttpHeaderNames.COOKIE) shouldBe false
   }
 
   private def keepsOriginalRequestUnchanged(original: Request, originalHeaders: Map[String, String]): Unit =
@@ -102,6 +106,7 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
     )
 
     keepsOriginalSettings(redirect)
+    redirect.getHeaders.contains(HttpHeaderNames.COOKIE) shouldBe false
     redirect.getHttp2PriorKnowledge shouldBe Http2PriorKnowledge.HTTP2_SUPPORTED
     redirect.getHeaders.get(HttpHeaderNames.HOST) shouldBe "other.gatling.io"
     keepsOriginalRequestUnchanged(original, originalHeaders)
@@ -184,6 +189,66 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
     redirect.getHeaders.get(HttpHeaderNames.ORIGIN) shouldBe "https://gatling.io"
   }
 
+  private def requestWithCookieHeader(session: Session): Request =
+    new RequestBuilder("original", HttpMethod.GET, Uri.create("https://gatling.io/foo"), null)
+      .setHeaders(new DefaultHttpHeaders().add(HttpHeaderNames.COOKIE, "user=cookie; overridden=user"))
+      .setCookies(CookieSupport.getStoredCookies(session, Uri.create("https://gatling.io/foo")).asJava)
+      .build
+
+  private def sessionWithStoredCookies: Session =
+    List("gatling.io", "other.gatling.io").foldLeft(session) { (session, domain) =>
+      List(new DefaultCookie("stored", domain), new DefaultCookie("overridden", "stored")).foldLeft(session) { (session, cookie) =>
+        CookieSupport.storeCookie(session, domain, "/", cookie, System.currentTimeMillis())
+      }
+    }
+
+  it should "keep the Cookie header the user set, merged with the stored cookies, on a same-origin redirect" in {
+    val cookieSession = sessionWithStoredCookies
+    val original = requestWithCookieHeader(cookieSession)
+    original.getHeaders.get(HttpHeaderNames.COOKIE) shouldBe "user=cookie; overridden=user; stored=gatling.io"
+
+    val redirect = FollowUpProcessor.redirectRequest(
+      "original",
+      original,
+      cookieSession,
+      HttpResponseStatus.FOUND,
+      EmptyHttpHeaders.INSTANCE,
+      httpProtocol,
+      Uri.create("https://gatling.io/bar"),
+      UTF_8,
+      1,
+      None
+    )
+
+    redirect.getHeaders.getAll(HttpHeaderNames.COOKIE).asScala shouldBe List("user=cookie; overridden=user; stored=gatling.io")
+  }
+
+  it should "drop the Cookie header the user set but send the stored cookies on a cross-origin redirect" in {
+    val cookieSession = sessionWithStoredCookies
+
+    for (redirectUri <- List("https://other.gatling.io/bar", "http://gatling.io/bar", "https://gatling.io:8443/bar")) {
+      val redirect = FollowUpProcessor.redirectRequest(
+        "original",
+        requestWithCookieHeader(cookieSession),
+        cookieSession,
+        HttpResponseStatus.FOUND,
+        EmptyHttpHeaders.INSTANCE,
+        httpProtocol,
+        Uri.create(redirectUri),
+        UTF_8,
+        1,
+        None
+      )
+
+      withClue(redirectUri) {
+        Option(redirect.getHeaders.get(HttpHeaderNames.COOKIE)) shouldBe CookieSupport
+          .getStoredCookies(cookieSession, Uri.create(redirectUri))
+          .map(cookie => s"${cookie.name}=${cookie.value}")
+          .reduceOption(_ + "; " + _)
+      }
+    }
+  }
+
   "digestChallengeRequest" should "keep the original request's settings, including the proxy" in {
     val original = originalRequest()
     val originalHeaders = headersOf(original)
@@ -191,6 +256,7 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
     val challenge = FollowUpProcessor.digestChallengeRequest("original", original, session, httpProtocol, new DigestRealm("user", "password"), UTF_8, None)
 
     keepsOriginalSettings(challenge)
+    challenge.getHeaders.get(HttpHeaderNames.COOKIE) shouldBe "user=cookie"
     challenge.getHttp2PriorKnowledge shouldBe null
     keepsOriginalRequestUnchanged(original, originalHeaders)
   }
@@ -202,6 +268,7 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
     val retry = FollowUpProcessor.expectationFailedRequest(original, session, httpProtocol, UTF_8, None)
 
     keepsOriginalSettings(retry)
+    retry.getHeaders.get(HttpHeaderNames.COOKIE) shouldBe "user=cookie"
     retry.getName shouldBe "original Retry Without Expect"
     retry.getHeaders.contains(HttpHeaderNames.EXPECT) shouldBe false
     keepsOriginalRequestUnchanged(original, originalHeaders)

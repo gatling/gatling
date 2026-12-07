@@ -39,8 +39,9 @@ object FollowUpProcessor {
 
   /**
    * Builds a follow-up request that keeps the original request's settings: only the request line, the headers and the body differ, and the cookies and the
-   * HTTP/2 prior knowledge are the ones for the follow-up's remote. Cookies and realm are only set if the credentials mode allows them for the follow-up's
-   * origin, and the realm is never sent to another origin than the original request's one, like browsers' HTTP authentication cache.
+   * HTTP/2 prior knowledge are the ones for the follow-up's remote. Stored cookies and realm are only set if the credentials mode allows them for the
+   * follow-up's origin, and the realm and the Cookie header the user set are never sent to another origin than the original request's one, like browsers' HTTP
+   * authentication cache.
    */
   private def followUpRequestBuilder(
       name: String,
@@ -73,6 +74,12 @@ object FollowUpProcessor {
       requestBuilder.setProxyServer(originalRequest.getProxyServer)
       requestBuilder.setProxyProtocolSourceIpV4Address(originalRequest.getProxyProtocolSourceIpV4Address)
       requestBuilder.setProxyProtocolSourceIpV6Address(originalRequest.getProxyProtocolSourceIpV6Address)
+    }
+
+    // the Cookie header the user set has neither domain nor path: like the Authorization header, it must not leak to another origin
+    val userCookieHeader = originalRequest.getUserCookieHeader
+    if (userCookieHeader != null && originalRequest.getUri.isSameBase(uri)) {
+      headers.set(HttpHeaderNames.COOKIE, userCookieHeader)
     }
 
     if (includeCredentials) {

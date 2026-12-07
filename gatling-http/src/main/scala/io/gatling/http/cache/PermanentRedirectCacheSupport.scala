@@ -117,6 +117,9 @@ private[cache] trait PermanentRedirectCacheSupport {
     val sameOrigin = request.getUri.isSameBase(redirectUri)
     if (!sameOrigin) {
       headers.remove(HttpHeaderNames.AUTHORIZATION)
+    } else if (request.getUserCookieHeader != null) {
+      // the Cookie header the user set has neither domain nor path, so it's only kept for the same origin
+      headers.set(HttpHeaderNames.COOKIE, request.getUserCookieHeader)
     }
 
     new RequestBuilder(namingStrategy(redirectUri, requestName, redirectCount), request.getMethod, redirectUri, request.getNameResolver)
