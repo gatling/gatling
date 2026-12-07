@@ -28,8 +28,8 @@ private[http] object DocumentReferrerPolicies {
 
   /**
    * @return
-   *   the policies of an HTML page, if autoReferer is enabled, the `<meta name="referrer">` elements only being honored with inferHtmlResources as otherwise the
-   *   body isn't buffered
+   *   the policies of an HTML page, if autoReferer is enabled, the `<meta name="referrer">` elements only being honored with inferHtmlResources as otherwise
+   *   the body isn't buffered
    */
   def apply(response: Response, protocol: HttpProtocol): Option[DocumentReferrerPolicies] =
     if (protocol.requestPart.autoReferer && isHtml(response.headers)) {
