@@ -260,4 +260,19 @@ class WsIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
       server.messages should not contain "protocol"
     }
   }
+
+  "autoReferer" should "not send a Referer with the handshake after loading a page, like Chrome" in {
+    runWithWebSocketServer(_ => Nil) { server =>
+      runScenario(
+        scenario("referer")
+          .exec(
+            http("page").get(s"http://localhost:$mockHttpPort/page"),
+            ws("connect").connect(url),
+            ws("close").close
+          )
+      ).isFailed shouldBe false
+
+      server.handshakeHeaders.map(_.contains(HttpHeaderNames.Referer)) shouldBe List(false)
+    }
+  }
 }

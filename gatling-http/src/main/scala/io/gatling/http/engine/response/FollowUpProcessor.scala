@@ -25,6 +25,7 @@ import io.gatling.http.auth.DigestAuthSupport
 import io.gatling.http.cache.Http2PriorKnowledgeSupport
 import io.gatling.http.client.{ Request, RequestBuilder }
 import io.gatling.http.client.realm.DigestRealm
+import io.gatling.http.client.referrer.ReferrerPolicy
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.cookie.CookieSupport
 import io.gatling.http.cors.{ Cors, Credentials }
@@ -58,6 +59,7 @@ object FollowUpProcessor {
       new RequestBuilder(name, method, uri, originalRequest.getNameResolver)
         .setHeaders(headers)
         .setAutoOrigin(originalRequest.isAutoOrigin)
+        .setReferrer(originalRequest.getReferrer)
         .setLocalAddresses(originalRequest.getLocalAddresses)
         .setRealm(if (includeCredentials && originalRequest.getUri.isSameBase(uri)) originalRequest.getRealm else null)
         .setRequestTimeout(originalRequest.getRequestTimeout)
@@ -105,6 +107,7 @@ object FollowUpProcessor {
       originalRequest: Request,
       session: Session,
       responseStatus: HttpResponseStatus,
+      responseHeaders: HttpHeaders,
       httpProtocol: HttpProtocol,
       redirectUri: Uri,
       defaultCharset: Charset,
@@ -142,6 +145,12 @@ object FollowUpProcessor {
       headers.remove(HttpHeaderNames.CONTENT_TYPE)
     }
 
+    // https://w3c.github.io/webappsec-referrer-policy/#integration-with-fetch: the Referer is recomputed for each hop, with the redirect response's policy if any
+    val redirectReferrer = Option(originalRequest.getReferrer).map { referrer =>
+      headers.remove(HttpHeaderNames.REFERER)
+      referrer.redirect(originalRequest.getUri, redirectUri, ReferrerPolicy.parse(responseHeaders.getAll(ReferrerPolicy.REFERRER_POLICY)))
+    }
+
     val requestBuilder =
       followUpRequestBuilder(
         httpProtocol.responsePart.redirectNamingStrategy(redirectUri, requestName, redirectCount),
@@ -155,6 +164,8 @@ object FollowUpProcessor {
         useProxy = !httpProtocol.proxyPart.proxyExceptions.contains(redirectUri.getHost),
         cors
       )
+
+    redirectReferrer.foreach(requestBuilder.setReferrer)
 
     if (keepBody) {
       Option(originalRequest.getBody).foreach(body => requestBuilder.setBodyBuilder(body.newBuilder))

@@ -94,6 +94,7 @@ object ResponseProcessor extends StrictLogging {
               tx.request.clientRequest,
               newSession,
               response.status,
+              response.headers,
               tx.request.requestConfig.httpProtocol,
               redirectUri,
               defaultCharset,

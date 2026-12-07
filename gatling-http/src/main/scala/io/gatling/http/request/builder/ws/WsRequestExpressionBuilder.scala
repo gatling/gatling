@@ -42,6 +42,8 @@ final class WsRequestExpressionBuilder(
   override protected def isAbsoluteUrl(url: String): Boolean =
     HttpHelper.isAbsoluteWsUrl(url)
 
+  override protected def sendsReferer: Boolean = false
+
   private val requestTimeout = configuration.http.requestTimeout.toMillis
   override protected def configureRequestTimeout(requestBuilder: RequestBuilder): Unit =
     requestBuilder.setRequestTimeout(requestTimeout)

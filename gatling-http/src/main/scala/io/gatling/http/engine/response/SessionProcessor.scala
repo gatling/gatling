@@ -22,6 +22,7 @@ import io.gatling.http.auth.{ DigestAuth, DigestAuthSupport }
 import io.gatling.http.cache.{ Http2PriorKnowledgeSupport, HttpCaches }
 import io.gatling.http.check.HttpCheck
 import io.gatling.http.client.Request
+import io.gatling.http.client.referrer.ReferrerPolicy
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.cookie.CookieSupport
 import io.gatling.http.protocol.HttpProtocol
@@ -110,7 +111,7 @@ sealed abstract class SessionProcessor(
 
   private def cacheRedirect(session: Session, response: Response, redirectUri: Uri): Session =
     if (httpProtocol.requestPart.cache && HttpHelper.isPermanentRedirect(response.status)) {
-      httpCaches.addRedirect(session, request, redirectUri)
+      httpCaches.addRedirect(session, request, redirectUri, Option(ReferrerPolicy.parse(response.headers.getAll(ReferrerPolicy.REFERRER_POLICY))))
     } else {
       session
     }

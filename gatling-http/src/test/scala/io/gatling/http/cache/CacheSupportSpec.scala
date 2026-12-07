@@ -529,7 +529,7 @@ class CacheSupportSpec extends AnyFlatSpecLike with Matchers with EmptySession {
     def addRedirect(from: String, to: String): Unit = {
       val request = new RequestBuilder("request", HttpMethod.GET, Uri.create(from), null)
         .build()
-      session = httpCaches.addRedirect(session, request, Uri.create(to))
+      session = httpCaches.addRedirect(session, request, Uri.create(to), None)
     }
   }
 
@@ -636,6 +636,7 @@ class CacheSupportSpec extends AnyFlatSpecLike with Matchers with EmptySession {
       null,
       null,
       false,
+      null,
       null,
       null,
       null

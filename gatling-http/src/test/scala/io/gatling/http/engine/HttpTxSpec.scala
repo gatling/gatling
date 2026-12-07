@@ -89,6 +89,7 @@ class HttpTxSpec extends AnyFlatSpecLike with Matchers {
       false,
       null,
       null,
+      null,
       null
     )
 

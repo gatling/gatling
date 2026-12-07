@@ -156,6 +156,7 @@ final class SseStream(
               connectRequest,
               cookieSession,
               status,
+              headers,
               httpProtocol,
               redirectUri,
               defaultCharset,

@@ -19,6 +19,7 @@ package io.gatling.http.client;
 import io.gatling.http.client.body.RequestBody;
 import io.gatling.http.client.proxy.ProxyServer;
 import io.gatling.http.client.realm.Realm;
+import io.gatling.http.client.referrer.Referrer;
 import io.gatling.http.client.resolver.InetAddressNameResolver;
 import io.gatling.http.client.uri.Uri;
 import io.netty.handler.codec.http.HttpHeaders;
@@ -48,6 +49,7 @@ public final class Request {
   private final Http2PriorKnowledge http2PriorKnowledge;
   private final Http2FlowControlWindows http2FlowControlWindows;
   private final String wsSubprotocol;
+  private final Referrer referrer;
 
   public Request(
       String name,
@@ -68,7 +70,8 @@ public final class Request {
       boolean http2Enabled,
       Http2PriorKnowledge http2PriorKnowledge,
       Http2FlowControlWindows http2FlowControlWindows,
-      String wsSubprotocol) {
+      String wsSubprotocol,
+      Referrer referrer) {
     this.name = name;
     this.method = method;
     this.uri = uri;
@@ -88,6 +91,7 @@ public final class Request {
     this.http2PriorKnowledge = http2PriorKnowledge;
     this.http2FlowControlWindows = http2FlowControlWindows;
     this.wsSubprotocol = wsSubprotocol;
+    this.referrer = referrer;
   }
 
   public Request copyWithCopiedHeaders() {
@@ -110,7 +114,8 @@ public final class Request {
         this.http2Enabled,
         this.http2PriorKnowledge,
         this.http2FlowControlWindows,
-        this.wsSubprotocol);
+        this.wsSubprotocol,
+        this.referrer);
   }
 
   public Request copyWithNewUri(Uri uri) {
@@ -133,7 +138,8 @@ public final class Request {
         this.http2Enabled,
         this.http2PriorKnowledge,
         this.http2FlowControlWindows,
-        this.wsSubprotocol);
+        this.wsSubprotocol,
+        this.referrer);
   }
 
   public Request copyWithNewBody(RequestBody body) {
@@ -156,7 +162,8 @@ public final class Request {
         this.http2Enabled,
         this.http2PriorKnowledge,
         this.http2FlowControlWindows,
-        this.wsSubprotocol);
+        this.wsSubprotocol,
+        this.referrer);
   }
 
   public Request copyWithHttp2PriorKnowledge(Http2PriorKnowledge http2PriorKnowledge) {
@@ -179,7 +186,8 @@ public final class Request {
         this.http2Enabled,
         http2PriorKnowledge,
         this.http2FlowControlWindows,
-        this.wsSubprotocol);
+        this.wsSubprotocol,
+        this.referrer);
   }
 
   public String getName() {
@@ -258,6 +266,13 @@ public final class Request {
     return wsSubprotocol;
   }
 
+  /**
+   * @return the referrer the Referer and Origin headers were computed from, null if they weren't
+   */
+  public Referrer getReferrer() {
+    return referrer;
+  }
+
   @Override
   public String toString() {
     return "Request{"
@@ -295,6 +310,8 @@ public final class Request {
         + http2FlowControlWindows
         + ", wsSubprotocol="
         + wsSubprotocol
+        + ", referrer="
+        + referrer
         + '}';
   }
 }

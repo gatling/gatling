@@ -26,10 +26,11 @@ import io.gatling.http.client.{ Http2FlowControlWindows, Http2PriorKnowledge, Re
 import io.gatling.http.client.body.string.StringRequestBodyBuilder
 import io.gatling.http.client.proxy.HttpProxyServer
 import io.gatling.http.client.realm.{ BasicRealm, DigestRealm }
+import io.gatling.http.client.referrer.{ Referrer, ReferrerPolicy }
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.protocol.{ HttpProtocol, HttpProtocolBuilder }
 
-import io.netty.handler.codec.http.{ DefaultHttpHeaders, EmptyHttpHeaders, HttpHeaderNames, HttpHeaderValues, HttpMethod, HttpResponseStatus }
+import io.netty.handler.codec.http.{ DefaultHttpHeaders, EmptyHttpHeaders, HttpHeaderNames, HttpHeaderValues, HttpHeaders, HttpMethod, HttpResponseStatus }
 import org.scalatest.flatspec.AnyFlatSpecLike
 import org.scalatest.matchers.should.Matchers
 
@@ -92,6 +93,7 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
       original,
       session,
       HttpResponseStatus.TEMPORARY_REDIRECT,
+      EmptyHttpHeaders.INSTANCE,
       httpProtocol,
       Uri.create("https://other.gatling.io/bar"),
       UTF_8,
@@ -111,6 +113,7 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
       original,
       session,
       HttpResponseStatus.FOUND,
+      EmptyHttpHeaders.INSTANCE,
       httpProtocol,
       Uri.create(redirectUri),
       UTF_8,
@@ -142,6 +145,43 @@ class FollowUpProcessorSpec extends AnyFlatSpecLike with Matchers with EmptySess
         redirectWithCredentials(requestWithRealm(), redirectUri).getRealm shouldBe null
       }
     }
+  }
+
+  private def requestWithReferrer(): Request =
+    new RequestBuilder("original", HttpMethod.POST, Uri.create("https://gatling.io/foo"), null)
+      .setAutoOrigin(true)
+      .setReferrer(Referrer.forDocument(Uri.create("https://gatling.io/page?q=1"), ReferrerPolicy.DEFAULT))
+      .build
+
+  private def redirectWithReferrer(original: Request, redirectUri: String, responseHeaders: HttpHeaders): Request =
+    FollowUpProcessor.redirectRequest(
+      "original",
+      original,
+      session,
+      HttpResponseStatus.TEMPORARY_REDIRECT,
+      responseHeaders,
+      httpProtocol,
+      Uri.create(redirectUri),
+      UTF_8,
+      1,
+      None
+    )
+
+  it should "recompute the Referer and null the Origin on a cross-origin redirect, like Chrome" in {
+    val original = requestWithReferrer()
+    original.getHeaders.get(HttpHeaderNames.REFERER) shouldBe "https://gatling.io/page?q=1"
+    original.getHeaders.get(HttpHeaderNames.ORIGIN) shouldBe "https://gatling.io"
+
+    val redirect = redirectWithReferrer(original, "https://other.gatling.io/bar", EmptyHttpHeaders.INSTANCE)
+    redirect.getHeaders.get(HttpHeaderNames.REFERER) shouldBe "https://gatling.io/"
+    redirect.getHeaders.get(HttpHeaderNames.ORIGIN) shouldBe "null"
+  }
+
+  it should "apply the redirect response's Referrer-Policy to the Referer but not to the Origin, like Chrome" in {
+    val redirect =
+      redirectWithReferrer(requestWithReferrer(), "https://gatling.io/bar", new DefaultHttpHeaders().add(ReferrerPolicy.REFERRER_POLICY, "no-referrer"))
+    redirect.getHeaders.contains(HttpHeaderNames.REFERER) shouldBe false
+    redirect.getHeaders.get(HttpHeaderNames.ORIGIN) shouldBe "https://gatling.io"
   }
 
   "digestChallengeRequest" should "keep the original request's settings, including the proxy" in {

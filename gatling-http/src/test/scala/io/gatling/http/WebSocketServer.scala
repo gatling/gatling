@@ -26,18 +26,32 @@ import io.netty.bootstrap.ServerBootstrap
 import io.netty.channel._
 import io.netty.channel.nio.NioIoHandler
 import io.netty.channel.socket.nio.NioServerSocketChannel
-import io.netty.handler.codec.http.{ HttpObjectAggregator, HttpServerCodec }
+import io.netty.handler.codec.http.{
+  DefaultFullHttpResponse,
+  FullHttpRequest,
+  HttpHeaderNames,
+  HttpHeaders,
+  HttpObjectAggregator,
+  HttpResponseStatus,
+  HttpServerCodec,
+  HttpVersion
+}
 import io.netty.handler.codec.http.websocketx.{ TextWebSocketFrame, WebSocketServerProtocolHandler }
 
 /**
  * A WebSocket server for tests.
  *
- * `scripted` turns an inbound text message into the messages to send back, so that a test can drive the exact sequence it wants to assert on.
+ * `scripted` turns an inbound text message into the messages to send back, so that a test can drive the exact sequence it wants to assert on. Any other path
+ * than the WebSocket one serves an empty HTML page, so that a test can load the page opening the WebSocket.
  */
 private[gatling] final class WebSocketServer(port: Int, path: String, subprotocol: Option[String], scripted: String => List[String]) extends LazyLogging {
   private val received = new ConcurrentLinkedQueue[String]
 
   def messages: List[String] = received.asScala.toList
+
+  private val handshakes = new ConcurrentLinkedQueue[HttpHeaders]
+
+  def handshakeHeaders: List[HttpHeaders] = handshakes.asScala.toList
 
   private val bossGroup = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory)
   private val workerGroup = new MultiThreadIoEventLoopGroup(NioIoHandler.newFactory)
@@ -50,6 +64,26 @@ private[gatling] final class WebSocketServer(port: Int, path: String, subprotoco
         ch.pipeline
           .addLast(new HttpServerCodec)
           .addLast(new HttpObjectAggregator(Int.MaxValue))
+          .addLast(new ChannelInboundHandlerAdapter {
+            override def channelRead(ctx: ChannelHandlerContext, msg: Any): Unit =
+              msg match {
+                case request: FullHttpRequest if request.uri.startsWith(path) =>
+                  handshakes.add(request.headers.copy)
+                  ctx.fireChannelRead(request)
+                  ()
+
+                case request: FullHttpRequest =>
+                  request.release()
+                  val response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK)
+                  response.headers.set(HttpHeaderNames.CONTENT_TYPE, "text/html").set(HttpHeaderNames.CONTENT_LENGTH, 0)
+                  ctx.writeAndFlush(response)
+                  ()
+
+                case other =>
+                  ctx.fireChannelRead(other)
+                  ()
+              }
+          })
           .addLast(new WebSocketServerProtocolHandler(path, subprotocol.orNull))
           .addLast(new SimpleChannelInboundHandler[TextWebSocketFrame] {
             override def channelRead0(ctx: ChannelHandlerContext, frame: TextWebSocketFrame): Unit = {

@@ -18,6 +18,7 @@ package io.gatling.http.referer
 
 import io.gatling.core.session.{ Session, SessionPrivateAttributes }
 import io.gatling.http.client.Request
+import io.gatling.http.client.referrer.{ Referrer, ReferrerPolicy }
 import io.gatling.http.protocol.HttpProtocol
 import io.gatling.http.response.Response
 import io.gatling.http.util.HttpHelper.{ isAjax, isHtml }
@@ -25,11 +26,17 @@ import io.gatling.http.util.HttpHelper.{ isAjax, isHtml }
 private[http] object RefererHandling {
   private val RefererAttributeName = SessionPrivateAttributes.generatePrivateAttribute("http.referer")
 
-  def getStoredReferer(session: Session): Option[String] = session(RefererAttributeName).asOption[String]
+  def getStoredReferrer(session: Session): Option[Referrer] = session(RefererAttributeName).asOption[Referrer]
 
+  /**
+   * The last fetched HTML page becomes the document the next requests are sent on behalf of, with the referrer policy its Referrer-Policy header defines, or
+   * the browsers' default one.
+   */
   def storeReferer(request: Request, response: Response, protocol: HttpProtocol): Session => Session =
-    if (protocol.requestPart.autoReferer && isHtml(response.headers) && !isAjax(request.getHeaders))
-      _.set(RefererAttributeName, request.getUri.toUrl)
-    else
+    if (protocol.requestPart.autoReferer && isHtml(response.headers) && !isAjax(request.getHeaders)) {
+      val policy = Option(ReferrerPolicy.parse(response.headers.getAll(ReferrerPolicy.REFERRER_POLICY))).getOrElse(ReferrerPolicy.DEFAULT)
+      _.set(RefererAttributeName, Referrer.forDocument(request.getUri, policy))
+    } else {
       Session.Identity
+    }
 }
