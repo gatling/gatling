@@ -19,6 +19,7 @@ package io.gatling.http.engine.response
 import io.gatling.commons.stats.{ KO, Status }
 import io.gatling.core.session.Session
 import io.gatling.core.util.NameGen
+import io.gatling.http.client.referrer.ReferrerPolicy
 import io.gatling.http.engine.tx.{ HttpTx, HttpTxExecutor, ResourceTx }
 import io.gatling.http.fetch.ResourceFetcher
 import io.gatling.http.response.Response
@@ -62,6 +63,7 @@ final class ResourceNextExecutor(
         tx.silent,
         response.status,
         response.lastModifiedOrEtag(tx.request.requestConfig.httpProtocol),
+        Option(ReferrerPolicy.parse(response.headers.getAll(ReferrerPolicy.REFERRER_POLICY))),
         response.body.string
       )
     } else {

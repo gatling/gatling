@@ -24,6 +24,7 @@ import io.gatling.core.action.Action
 import io.gatling.core.session.Session
 import io.gatling.http.cache.{ Http2PriorKnowledgeSupport, HttpCaches }
 import io.gatling.http.client.Http2PriorKnowledge
+import io.gatling.http.client.referrer.ReferrerPolicy
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.engine.tx.{ HttpTx, HttpTxExecutor, ResourceTx }
 import io.gatling.http.protocol.{ HttpProtocol, Remote }
@@ -46,6 +47,7 @@ private[http] trait ResourceAggregator {
       silent: Boolean,
       responseStatus: HttpResponseStatus,
       lastModifiedOrEtag: Option[String],
+      referrerPolicy: Option[ReferrerPolicy],
       content: String
   ): Unit
 
@@ -126,7 +128,7 @@ private[fetch] final class DefaultResourceAggregator(
     // FIXME check if it's a css this way or use the Content-Type?
     val resourceTx = ResourceTx(this, resource.requestName, uri)
     if (httpCaches.isCssCached(uri)) {
-      onCssResourceFetched(resourceTx, OK, this.session, silent, HttpResponseStatus.NOT_MODIFIED, None, "")
+      onCssResourceFetched(resourceTx, OK, this.session, silent, HttpResponseStatus.NOT_MODIFIED, None, None, "")
     } else {
       onRegularResourceFetched(resourceTx, OK, this.session, silent)
     }
@@ -226,9 +228,16 @@ private[fetch] final class DefaultResourceAggregator(
     }
   }
 
-  private def cssFetched(uri: Uri, status: Status, responseStatus: HttpResponseStatus, lastModifiedOrEtag: Option[String], content: String): Unit =
+  private def cssFetched(
+      uri: Uri,
+      status: Status,
+      responseStatus: HttpResponseStatus,
+      lastModifiedOrEtag: Option[String],
+      referrerPolicy: Option[ReferrerPolicy],
+      content: String
+  ): Unit =
     if (status == OK) {
-      val cssResources = resourceFetcher.cssFetched(uri, responseStatus, lastModifiedOrEtag, content, session, throttled)
+      val cssResources = resourceFetcher.cssFetched(uri, responseStatus, lastModifiedOrEtag, referrerPolicy, content, session, throttled)
       if (cssResources.nonEmpty) {
         val filtered = cssResources.filterNot(resource => alreadySeen.contains(resource.clientRequest.getUri))
         fetchOrBufferResources(filtered)
@@ -248,11 +257,12 @@ private[fetch] final class DefaultResourceAggregator(
       silent: Boolean,
       responseStatus: HttpResponseStatus,
       lastModifiedOrEtag: Option[String],
+      referrerPolicy: Option[ReferrerPolicy],
       content: String
   ): Unit = {
     logger.debug(s"Css resource ${resourceTx.requestName} ${resourceTx.uri} was fetched")
     this.session = session
-    cssFetched(resourceTx.uri, status, responseStatus, lastModifiedOrEtag, content)
+    cssFetched(resourceTx.uri, status, responseStatus, lastModifiedOrEtag, referrerPolicy, content)
     resourceFetched(session, Remote(resourceTx.uri), status, silent)
   }
 

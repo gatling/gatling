@@ -25,6 +25,7 @@ import io.gatling.core.filter.Filters
 import io.gatling.core.session._
 import io.gatling.http.cache.HttpCaches
 import io.gatling.http.client.Request
+import io.gatling.http.client.referrer.ReferrerPolicy
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.engine.tx.{ HttpTx, HttpTxExecutor }
 import io.gatling.http.protocol.HttpProtocol
@@ -105,12 +106,13 @@ private[http] final class ResourceFetcher(
       uri: Uri,
       responseStatus: HttpResponseStatus,
       maybeLastModifiedOrEtag: Option[String],
+      referrerPolicy: Option[ReferrerPolicy],
       content: String,
       session: Session,
       throttled: Boolean
   ): List[HttpRequest] = {
     def parseCssResources(): List[HttpRequest] = {
-      val computer = CssParser.extractResources(_: Uri, content)
+      val computer = CssParser.extractResources(_: Uri, content, referrerPolicy)
       val inferred = httpCaches.computeCssResourcesIfAbsent(uri, computer)
       val filtered = ResourceFetcher.applyResourceFilters(inferred, httpProtocol.responsePart.htmlResourcesInferringFilters)
       ResourceFetcher.resourcesToRequests(filtered, session, httpCaches, httpProtocol, throttled, coreComponents.configuration)

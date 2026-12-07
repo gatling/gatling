@@ -16,10 +16,13 @@
 
 package io.gatling.http.integration
 
+import java.nio.charset.StandardCharsets.UTF_8
+
 import io.gatling.core.CoreDsl
 import io.gatling.core.config.GatlingConfiguration
 import io.gatling.http.{ HttpDsl, HttpSpec }
 
+import io.netty.buffer.Unpooled
 import io.netty.channel.ChannelFutureListener
 import io.netty.handler.codec.http.{
   DefaultFullHttpResponse,
@@ -38,12 +41,22 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
   private val PageUrl = s"$PageOrigin/page?q=1"
   private val CrossOrigin = s"http://127.0.0.1:$mockHttpPort"
 
-  private def respond(status: HttpResponseStatus, headers: (CharSequence, String)*): ChannelProcessor = ctx => {
-    val response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, status)
+  private def respond(status: HttpResponseStatus, headers: (CharSequence, String)*): ChannelProcessor =
+    respondWithBody(status, "", headers: _*)
+
+  private def respondWithBody(status: HttpResponseStatus, body: String, headers: (CharSequence, String)*): ChannelProcessor = ctx => {
+    val content = Unpooled.copiedBuffer(body, UTF_8)
+    val response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, status, content)
     headers.foreach { case (name, value) => response.headers.add(name, value) }
-    response.headers.set(NettyHttpHeaderNames.CONTENT_LENGTH, 0)
+    response.headers.set(NettyHttpHeaderNames.CONTENT_LENGTH, content.readableBytes)
     ctx.channel.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE)
   }
+
+  private def html(body: String, headers: (CharSequence, String)*): ChannelProcessor =
+    respondWithBody(HttpResponseStatus.OK, body, (NettyHttpHeaderNames.CONTENT_TYPE -> "text/html") +: headers: _*)
+
+  private def css(body: String, headers: (CharSequence, String)*): ChannelProcessor =
+    respondWithBody(HttpResponseStatus.OK, body, (NettyHttpHeaderNames.CONTENT_TYPE -> "text/css") +: headers: _*)
 
   private def page(referrerPolicy: Option[String]): ChannelProcessor =
     respond(HttpResponseStatus.OK, (NettyHttpHeaderNames.CONTENT_TYPE -> "text/html") :: referrerPolicy.map("Referrer-Policy" -> _).toList: _*)
@@ -69,7 +82,15 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
     case HttpRequest(HttpMethod.GET, "/permanent")             => redirect(HttpResponseStatus.MOVED_PERMANENTLY, s"$CrossOrigin/permanent-target")
     case HttpRequest(HttpMethod.GET, "/permanent-no-referrer") =>
       redirect(HttpResponseStatus.MOVED_PERMANENTLY, "/permanent-no-referrer-target", "Referrer-Policy" -> "no-referrer")
-    case _ => ok
+    case HttpRequest(HttpMethod.GET, "/css-page") =>
+      html(
+        s"""<link rel="stylesheet" href="$CrossOrigin/style.css">
+           |<link rel="stylesheet" href="$CrossOrigin/style-origin.css">""".stripMargin,
+        "Referrer-Policy" -> "unsafe-url"
+      )
+    case HttpRequest(HttpMethod.GET, "/style.css")        => css(s"""@import url("$PageOrigin/imported.css");""")
+    case HttpRequest(HttpMethod.GET, "/style-origin.css") => css(s"""@import url("$PageOrigin/imported-origin.css");""", "Referrer-Policy" -> "origin")
+    case _                                                => ok
   }
 
   "autoReferer" should "send the full URL to the same origin and the origin to another one by default" in {
@@ -167,6 +188,21 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
 
       verifyRequestTo("/permanent-no-referrer", 1, referer(Some(PageUrl)))
       verifyRequestTo("/permanent-no-referrer-target", 2, referer(None))
+    }
+  }
+
+  it should "send the importing stylesheet's URL with its policy, or else the page's one, with an @import, like Chrome" in {
+    runWithHttpServer(handler(None)) { implicit httpServer =>
+      runScenario(
+        scenario("referer").exec(http("page").get("/css-page")),
+        protocolCustomizer = _.inferHtmlResources()
+      ).isFailed shouldBe false
+
+      verifyRequestTo("/style.css", 1, referer(Some(s"$PageOrigin/css-page")))
+      // the page's unsafe-url policy
+      verifyRequestTo("/imported.css", 1, referer(Some(s"$CrossOrigin/style.css")))
+      // the stylesheet's origin policy
+      verifyRequestTo("/imported-origin.css", 1, referer(Some(s"$CrossOrigin/")))
     }
   }
 

@@ -33,46 +33,47 @@ class HtmlParserSpec extends AnyFlatSpecLike with Matchers {
   private def embeddedResources(documentUri: String, htmlContent: Array[Char]) =
     new HtmlParser().getEmbeddedResources(Uri.create(documentUri), htmlContent)
 
-  private implicit def string2Uri(string: String): Uri = Uri.create(string)
+  private def css(url: String) = CssResource(Uri.create(url), ResourceReferrer.Page)
+  private def basic(url: String) = BasicResource(Uri.create(url), ResourceReferrer.Page)
 
   "parsing akka.io page" should "extract all urls" in {
     embeddedResources("http://akka.io", htmlContent) shouldBe List(
-      BasicResource("http://akka.io/resources/favicon.ico"),
-      CssResource("http://akka.io/resources/stylesheets/style.css"),
-      CssResource("http://fonts.googleapis.com/css?family=Exo:300,400,600,700"),
-      CssResource("http://akka.io/resources/stylesheets/prettify-frontpage.css"),
-      CssResource("http://akka.io/resources/stylesheets/base.css"),
-      BasicResource("http://akka.io/resources/images/logo-small.png"),
-      BasicResource("http://akka.io/resources/images/logo_dropshadow.png"),
-      BasicResource("http://akka.io/resources/images/scala-sm.png"),
-      BasicResource("http://akka.io/resources/images/ubs.png"),
-      BasicResource("http://akka.io/resources/images/klout.png"),
-      BasicResource("http://akka.io/resources/images/ign.png"),
-      BasicResource("http://akka.io/resources/images/tdc.png"),
-      BasicResource("http://akka.io/resources/images/vmware.png"),
-      BasicResource("http://akka.io/resources/images/csc.png"),
-      BasicResource("http://akka.io/resources/images/moshimonsters.png"),
-      BasicResource("http://akka.io/resources/images/amazon.png"),
-      BasicResource("http://akka.io/resources/images/zeebox.png"),
-      BasicResource("http://akka.io/resources/images/creditsuisse.png"),
-      BasicResource("http://akka.io/resources/images/autodesk.png"),
-      BasicResource("http://akka.io/resources/images/atos.png"),
-      BasicResource("http://akka.io/resources/images/blizzard.png"),
-      BasicResource("http://akka.io/resources/images/rss.png"),
-      BasicResource("http://akka.io/resources/images/watermark.png"),
-      BasicResource("http://akka.io/resources/javascript/jquery.js"),
-      BasicResource("http://akka.io/resources/javascript/prettify.js"),
-      BasicResource("http://akka.io/resources/javascript/slideleft.js"),
-      BasicResource("http://akka.io/resources/javascript/jquery.livetwitter.js"),
-      BasicResource("http://akka.io/resources/javascript/livetwitter.js"),
-      BasicResource("http://akka.io/resources/javascript/jquery.rss.min.js"),
-      BasicResource("http://akka.io/resources/javascript/blogfeed.js"),
-      BasicResource("http://akka.io/resources/javascript/moment.js"),
-      BasicResource("http://akka.io/resources/javascript/dateparse.js"),
-      BasicResource("http://akka.io/resources/javascript/jquery.scrollTo-1.4.2-min.js"),
-      BasicResource("http://akka.io/resources/javascript/jquery.localscroll-1.2.7-min.js"),
-      BasicResource("http://akka.io/resources/javascript/jquery.serialScroll-1.2.2-min.js"),
-      BasicResource("http://akka.io/resources/javascript/sliderbox.js")
+      basic("http://akka.io/resources/favicon.ico"),
+      css("http://akka.io/resources/stylesheets/style.css"),
+      css("http://fonts.googleapis.com/css?family=Exo:300,400,600,700"),
+      css("http://akka.io/resources/stylesheets/prettify-frontpage.css"),
+      css("http://akka.io/resources/stylesheets/base.css"),
+      basic("http://akka.io/resources/images/logo-small.png"),
+      basic("http://akka.io/resources/images/logo_dropshadow.png"),
+      basic("http://akka.io/resources/images/scala-sm.png"),
+      basic("http://akka.io/resources/images/ubs.png"),
+      basic("http://akka.io/resources/images/klout.png"),
+      basic("http://akka.io/resources/images/ign.png"),
+      basic("http://akka.io/resources/images/tdc.png"),
+      basic("http://akka.io/resources/images/vmware.png"),
+      basic("http://akka.io/resources/images/csc.png"),
+      basic("http://akka.io/resources/images/moshimonsters.png"),
+      basic("http://akka.io/resources/images/amazon.png"),
+      basic("http://akka.io/resources/images/zeebox.png"),
+      basic("http://akka.io/resources/images/creditsuisse.png"),
+      basic("http://akka.io/resources/images/autodesk.png"),
+      basic("http://akka.io/resources/images/atos.png"),
+      basic("http://akka.io/resources/images/blizzard.png"),
+      basic("http://akka.io/resources/images/rss.png"),
+      basic("http://akka.io/resources/images/watermark.png"),
+      basic("http://akka.io/resources/javascript/jquery.js"),
+      basic("http://akka.io/resources/javascript/prettify.js"),
+      basic("http://akka.io/resources/javascript/slideleft.js"),
+      basic("http://akka.io/resources/javascript/jquery.livetwitter.js"),
+      basic("http://akka.io/resources/javascript/livetwitter.js"),
+      basic("http://akka.io/resources/javascript/jquery.rss.min.js"),
+      basic("http://akka.io/resources/javascript/blogfeed.js"),
+      basic("http://akka.io/resources/javascript/moment.js"),
+      basic("http://akka.io/resources/javascript/dateparse.js"),
+      basic("http://akka.io/resources/javascript/jquery.scrollTo-1.4.2-min.js"),
+      basic("http://akka.io/resources/javascript/jquery.localscroll-1.2.7-min.js"),
+      basic("http://akka.io/resources/javascript/jquery.serialScroll-1.2.2-min.js"),
+      basic("http://akka.io/resources/javascript/sliderbox.js")
     )
   }
 
@@ -107,9 +108,10 @@ class HtmlParserSpec extends AnyFlatSpecLike with Matchers {
       """.toCharArray
 
     embeddedResources("http://example.com/", html) shouldBe List(
-      BasicResource("http://example.com/resources/test-prefetch.js"),
-      CssResource("http://example.com/resources/test-prefetch2.css"),
-      BasicResource("http://example.com/resources/app.js")
+      basic("http://example.com/resources/test-prefetch.js"),
+      css("http://example.com/resources/test-prefetch2.css"),
+      basic("http://example.com/resources/app.js")
     )
   }
+
 }

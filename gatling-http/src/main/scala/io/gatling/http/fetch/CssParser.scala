@@ -19,6 +19,7 @@ package io.gatling.http.fetch
 import scala.annotation.{ switch, tailrec }
 import scala.util.matching.Regex
 
+import io.gatling.http.client.referrer.ReferrerPolicy
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.util.HttpHelper
 
@@ -121,7 +122,13 @@ private[fetch] object CssParser extends StrictLogging {
       }
     }
 
-  def extractResources(cssURI: Uri, cssContent: String): List[ConcurrentResource] = {
+  /**
+   * @param cssReferrerPolicy
+   *   the policy the stylesheet's Referrer-Policy header defines, if any: like Chrome, an imported stylesheet has the importing one's URL as referrer, and its
+   *   policy, or else the page's one
+   */
+  def extractResources(cssURI: Uri, cssContent: String, cssReferrerPolicy: Option[ReferrerPolicy]): List[ConcurrentResource] = {
+    val importReferrer = ResourceReferrer(Some(cssURI), cssReferrerPolicy)
     val resources = collection.mutable.ArrayBuffer.empty[ConcurrentResource]
 
     var withinComment = false
@@ -173,7 +180,7 @@ private[fetch] object CssParser extends StrictLogging {
             url <- extractUrl(cssContent, urlStart, i)
             absoluteUri <- HttpHelper.resolveFromUriSilently(cssURI, url)
           } {
-            resources += CssResource(absoluteUri)
+            resources += CssResource(absoluteUri, importReferrer)
             withinUrl = false
             withinImport = false
           }

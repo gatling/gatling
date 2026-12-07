@@ -35,10 +35,10 @@ private[fetch] sealed abstract class RawResource {
   def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource]
 }
 private[fetch] final case class CssRawResource(rawUrl: String) extends RawResource {
-  def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource] = uri(rootURI).map(CssResource)
+  def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource] = uri(rootURI).map(CssResource(_, ResourceReferrer.Page))
 }
 private[fetch] final case class RegularRawResource(rawUrl: String) extends RawResource {
-  def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource] = uri(rootURI).map(BasicResource)
+  def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource] = uri(rootURI).map(BasicResource(_, ResourceReferrer.Page))
 }
 
 private[fetch] final case class HtmlResources(rawResources: Seq[RawResource], base: Option[String])

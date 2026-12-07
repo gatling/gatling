@@ -24,7 +24,7 @@ import org.scalatest.matchers.should.Matchers
 class CssParserSpec extends AnyFlatSpecLike with Matchers {
   private val rootURI = Uri.create("http://gatling.io/")
 
-  private def rulesUri(css: String) = CssParser.extractResources(rootURI, css).map(_.url)
+  private def rulesUri(css: String) = CssParser.extractResources(rootURI, css, None).map(_.url)
 
   "parsing CSS" should "handle an empty CSS" in {
     rulesUri("") shouldBe empty

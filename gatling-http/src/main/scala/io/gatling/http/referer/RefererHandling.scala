@@ -28,6 +28,8 @@ private[http] object RefererHandling {
 
   def getStoredReferrer(session: Session): Option[Referrer] = session(RefererAttributeName).asOption[Referrer]
 
+  def storeReferrer(session: Session, referrer: Referrer): Session = session.set(RefererAttributeName, referrer)
+
   /**
    * The last fetched HTML page becomes the document the next requests are sent on behalf of, with the referrer policy its Referrer-Policy header defines, or
    * the browsers' default one.

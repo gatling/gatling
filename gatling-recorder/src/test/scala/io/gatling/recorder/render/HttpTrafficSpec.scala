@@ -21,7 +21,7 @@ import java.nio.file.Path
 import scala.concurrent.duration._
 
 import io.gatling.http.client.uri.Uri
-import io.gatling.http.fetch.{ BasicResource, CssResource }
+import io.gatling.http.fetch.{ BasicResource, CssResource, ResourceReferrer }
 import io.gatling.recorder.cli.RecorderArgs
 import io.gatling.recorder.config.ConfigKeys.http.{ FollowRedirect, InferHtmlResources }
 import io.gatling.recorder.config.RecorderConfiguration
@@ -75,7 +75,10 @@ class HttpTrafficSpec extends AnyFlatSpecLike with Matchers {
       EmptyHttpHeaders.INSTANCE,
       None,
       200,
-      List(CssResource(Uri.create("http://gatling.io/main.css")), BasicResource(Uri.create("http://gatling.io/img.jpg"))),
+      List(
+        CssResource(Uri.create("http://gatling.io/main.css"), ResourceReferrer.Page),
+        BasicResource(Uri.create("http://gatling.io/img.jpg"), ResourceReferrer.Page)
+      ),
       Nil
     )
     val r2 = RequestElement("http://gatling.io/main.css", "GET", EmptyHttpHeaders.INSTANCE, None, EmptyHttpHeaders.INSTANCE, None, 200, Nil, Nil)
@@ -99,7 +102,7 @@ class HttpTrafficSpec extends AnyFlatSpecLike with Matchers {
       EmptyHttpHeaders.INSTANCE,
       None,
       200,
-      List(CssResource(Uri.create("http://gatling.io/main.css"))),
+      List(CssResource(Uri.create("http://gatling.io/main.css"), ResourceReferrer.Page)),
       Nil
     )
     val r6 = RequestElement("http://gatling.io/main.css", "GET", EmptyHttpHeaders.INSTANCE, None, EmptyHttpHeaders.INSTANCE, None, 200, Nil, Nil)
