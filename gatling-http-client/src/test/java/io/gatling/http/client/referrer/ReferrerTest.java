@@ -190,6 +190,19 @@ class ReferrerTest {
   }
 
   @Test
+  void webSocketHandshakeHasNoRefererButTheDocumentOriginWhateverThePolicy() {
+    Request request =
+        build(HttpMethod.GET, "wss://b.test:8443/ws", pageReferrer(ReferrerPolicy.UNSAFE_URL));
+    assertFalse(request.getHeaders().contains(REFERER));
+    assertEquals(SERIALIZED_ORIGIN, request.getHeaders().get(ORIGIN));
+
+    request =
+        build(HttpMethod.GET, "wss://a.test:8443/ws", pageReferrer(ReferrerPolicy.NO_REFERRER));
+    assertFalse(request.getHeaders().contains(REFERER));
+    assertEquals(SERIALIZED_ORIGIN, request.getHeaders().get(ORIGIN));
+  }
+
+  @Test
   void requestBuilderDoesNotOverrideExplicitHeaders() {
     Request request =
         new RequestBuilder("request", HttpMethod.POST, Uri.create("https://b.test:8443/x"), null)

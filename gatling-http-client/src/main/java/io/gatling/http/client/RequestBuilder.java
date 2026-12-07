@@ -227,9 +227,10 @@ public final class RequestBuilder {
       headers.set(COOKIE, ClientCookieEncoder.LAX.encode(cookies));
     }
 
+    // like Chrome, a WebSocket handshake always has an Origin, even though it's a GET
     if (autoOrigin
-        && !HttpMethod.GET.equals(method)
-        && !HttpMethod.HEAD.equals(method)
+        && (uri.isWebSocket()
+            || (!HttpMethod.GET.equals(method) && !HttpMethod.HEAD.equals(method)))
         && !headers.contains(ORIGIN)) {
       String origin;
       if (resolvedReferrer != null) {

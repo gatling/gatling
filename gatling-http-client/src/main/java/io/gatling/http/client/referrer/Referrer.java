@@ -30,6 +30,8 @@ import io.gatling.http.client.uri.Uri;
  *   <li>a redirect response's Referrer-Policy header replaces the policy for the next hops
  *   <li>the Origin is computed with the policy for the first hop only, then kept, except that any
  *       cross-origin redirect hop turns it into "null"
+ *   <li>a WebSocket handshake never has a Referer, and always has the document's origin as Origin,
+ *       whatever the policy
  * </ul>
  */
 public final class Referrer {
@@ -60,6 +62,14 @@ public final class Referrer {
    *     Origin header
    */
   public Referrer resolve(Uri target) {
+    if (target.isWebSocket()) {
+      // https://fetch.spec.whatwg.org/#append-a-request-origin-header: websocket mode
+      String documentOrigin =
+          origin != null
+              ? origin
+              : referrer != null ? ReferrerPolicy.serializeOrigin(referrer) : null;
+      return new Referrer(null, policy, documentOrigin);
+    }
     Uri sentReferrer = referrer == null ? null : policy.referrer(referrer, target);
     // for the first hop, referrer is still the document's URL
     String sentOrigin = origin != null ? origin : policy.origin(referrer, target);

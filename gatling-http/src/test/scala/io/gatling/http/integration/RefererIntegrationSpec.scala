@@ -62,11 +62,11 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
   private def origin(value: Option[String]): FullHttpRequest => Unit = header(NettyHttpHeaderNames.ORIGIN, value)
 
   private def handler(referrerPolicy: Option[String]): Handler = {
-    case HttpRequest(HttpMethod.GET, "/page?q=1")      => page(referrerPolicy)
-    case HttpRequest(HttpMethod.POST, "/redirect-307") => redirect(HttpResponseStatus.TEMPORARY_REDIRECT, s"$CrossOrigin/redirected")
+    case HttpRequest(HttpMethod.GET, "/page?q=1")             => page(referrerPolicy)
+    case HttpRequest(HttpMethod.POST, "/redirect-307")        => redirect(HttpResponseStatus.TEMPORARY_REDIRECT, s"$CrossOrigin/redirected")
     case HttpRequest(HttpMethod.GET, "/redirect-no-referrer") =>
       redirect(HttpResponseStatus.FOUND, "/redirected-no-referrer", "Referrer-Policy" -> "no-referrer")
-    case HttpRequest(HttpMethod.GET, "/permanent") => redirect(HttpResponseStatus.MOVED_PERMANENTLY, s"$CrossOrigin/permanent-target")
+    case HttpRequest(HttpMethod.GET, "/permanent")             => redirect(HttpResponseStatus.MOVED_PERMANENTLY, s"$CrossOrigin/permanent-target")
     case HttpRequest(HttpMethod.GET, "/permanent-no-referrer") =>
       redirect(HttpResponseStatus.MOVED_PERMANENTLY, "/permanent-no-referrer-target", "Referrer-Policy" -> "no-referrer")
     case _ => ok

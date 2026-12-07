@@ -201,13 +201,7 @@ abstract class RequestExpressionBuilder(
     }
   }
 
-  /**
-   * @return
-   *   if the built requests carry the Referer autoReferer computes: Chrome never sends one with a WebSocket handshake
-   */
-  protected def sendsReferer: Boolean = true
-
-  private val addRefererHeader = sendsReferer && httpProtocol.requestPart.autoReferer && refererHeaderIsUndefined
+  private val addRefererHeader = httpProtocol.requestPart.autoReferer && refererHeaderIsUndefined
   private val (staticHeaders, dynamicHeaders) = headers.toArray.partitionMap {
     case (key, StaticValueExpression(value)) => Left(key -> value)
     case other                               => Right(other)
