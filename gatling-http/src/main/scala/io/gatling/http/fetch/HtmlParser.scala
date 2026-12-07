@@ -23,6 +23,7 @@ import scala.util.control.NonFatal
 
 import io.gatling.commons.util.Throwables._
 import io.gatling.core.check.css.Lagarto
+import io.gatling.http.client.referrer.ReferrerPolicy
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.util.HttpHelper
 
@@ -31,14 +32,21 @@ import jodd.lagarto.{ EmptyTagVisitor, Tag, TagType }
 
 private[fetch] sealed abstract class RawResource {
   def rawUrl: String
+
+  /**
+   * @return
+   *   the policy the element's referrerpolicy attribute defines, if valid
+   */
+  def referrerPolicy: Option[ReferrerPolicy]
   def uri(rootURI: Uri): Option[Uri] = HttpHelper.resolveFromUriSilently(rootURI, rawUrl)
+  protected def referrer: ResourceReferrer = referrerPolicy.fold(ResourceReferrer.Page)(policy => ResourceReferrer(None, Some(policy)))
   def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource]
 }
-private[fetch] final case class CssRawResource(rawUrl: String) extends RawResource {
-  def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource] = uri(rootURI).map(CssResource(_, ResourceReferrer.Page))
+private[fetch] final case class CssRawResource(rawUrl: String, referrerPolicy: Option[ReferrerPolicy]) extends RawResource {
+  def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource] = uri(rootURI).map(CssResource(_, referrer))
 }
-private[fetch] final case class RegularRawResource(rawUrl: String) extends RawResource {
-  def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource] = uri(rootURI).map(BasicResource(_, ResourceReferrer.Page))
+private[fetch] final case class RegularRawResource(rawUrl: String, referrerPolicy: Option[ReferrerPolicy]) extends RawResource {
+  def toEmbeddedResource(rootURI: Uri): Option[ConcurrentResource] = uri(rootURI).map(BasicResource(_, referrer))
 }
 
 private[fetch] final case class HtmlResources(rawResources: Seq[RawResource], base: Option[String])
@@ -61,6 +69,7 @@ private[gatling] object HtmlParser extends StrictLogging {
   private val CodeBaseAttribute = "codebase"
   private val DataAttribute = "data"
   private val HrefAttribute = "href"
+  private val ReferrerPolicyAttribute = "referrerpolicy"
   private val RelAttribute = "rel"
   private val SrcAttribute = "src"
   private val StyleAttribute = StyleTagName
@@ -95,17 +104,24 @@ class HtmlParser extends StrictLogging {
     val rawResources = mutable.ArrayBuffer.empty[RawResource]
 
     val visitor: EmptyTagVisitor = new EmptyTagVisitor {
-      def addResource(tag: Tag, attributeName: String, factory: String => RawResource): Unit =
+      def addResource(tag: Tag, attributeName: String, factory: (String, Option[ReferrerPolicy]) => RawResource): Unit =
         Option(tag.getAttributeValue(attributeName)).foreach { url =>
-          rawResources += factory(url.toString)
+          rawResources += factory(url.toString, None)
+        }
+
+      // like Chrome, only img, script and link elements, amongst the ones resources are inferred from, honor the referrerpolicy attribute
+      def addResourceWithReferrerPolicy(tag: Tag, attributeName: String, factory: (String, Option[ReferrerPolicy]) => RawResource): Unit =
+        Option(tag.getAttributeValue(attributeName)).foreach { url =>
+          val referrerPolicy = Option(tag.getAttributeValue(ReferrerPolicyAttribute)).flatMap(value => Option(ReferrerPolicy.fromAttribute(value.toString)))
+          rawResources += factory(url.toString, referrerPolicy)
         }
 
       override def script(tag: Tag, body: CharSequence): Unit =
-        addResource(tag, SrcAttribute, RegularRawResource)
+        addResourceWithReferrerPolicy(tag, SrcAttribute, RegularRawResource)
 
       override def text(text: CharSequence): Unit =
         if (inStyle)
-          rawResources ++= CssParser.extractStyleImportsUrls(text).map(CssRawResource)
+          rawResources ++= CssParser.extractStyleImportsUrls(text).map(CssRawResource(_, None))
 
       override def tag(tag: Tag): Unit = {
         def codeBase(): Option[CharSequence] = Option(tag.getAttributeValue(CodeBaseAttribute))
@@ -129,15 +145,16 @@ class HtmlParser extends StrictLogging {
               } else if (tag.nameEquals(LinkTagName)) {
                 Option(tag.getAttributeValue(RelAttribute)).map(_.toString.toLowerCase(Locale.ROOT)) match {
                   case Some(StylesheetRelValue) =>
-                    addResource(tag, HrefAttribute, CssRawResource)
+                    addResourceWithReferrerPolicy(tag, HrefAttribute, CssRawResource)
                   case Some(PrefetchRelValue) if tag.getAttributeValue(HrefAttribute).toString.contains(".css") =>
-                    addResource(tag, HrefAttribute, CssRawResource)
+                    addResourceWithReferrerPolicy(tag, HrefAttribute, CssRawResource)
                   case Some(IconRelValue) | Some(ShortcutIconRelValue) | Some(PrefetchRelValue) =>
-                    addResource(tag, HrefAttribute, RegularRawResource)
+                    addResourceWithReferrerPolicy(tag, HrefAttribute, RegularRawResource)
                   case _ =>
                 }
+              } else if (tag.nameEquals(ImgTagName)) {
+                addResourceWithReferrerPolicy(tag, SrcAttribute, RegularRawResource)
               } else if (
-                tag.nameEquals(ImgTagName) ||
                 tag.nameEquals(BgsoundTagName) ||
                 tag.nameEquals(EmbedTagName) ||
                 tag.nameEquals(InputTagName)
@@ -154,18 +171,18 @@ class HtmlParser extends StrictLogging {
                   case Some(cb) => appletResources.map(prependCodeBase(cb, _))
                   case _        => appletResources
                 }
-                rawResources ++= appletResourcesUrls.map(RegularRawResource)
+                rawResources ++= appletResourcesUrls.map(RegularRawResource(_, None))
               } else if (tag.nameEquals(ObjectTagName)) {
                 Option(tag.getAttributeValue(DataAttribute)).foreach { data =>
                   val objectResourceUrl = codeBase() match {
                     case Some(cb) => prependCodeBase(cb, data.toString)
                     case _        => data.toString
                   }
-                  rawResources += RegularRawResource(objectResourceUrl)
+                  rawResources += RegularRawResource(objectResourceUrl, None)
                 }
               } else {
                 Option(tag.getAttributeValue(StyleAttribute)).foreach { style =>
-                  val styleUrls = CssParser.extractInlineStyleImageUrls(style).map(RegularRawResource)
+                  val styleUrls = CssParser.extractInlineStyleImageUrls(style).map(RegularRawResource(_, None))
                   rawResources ++= styleUrls
                 }
               }

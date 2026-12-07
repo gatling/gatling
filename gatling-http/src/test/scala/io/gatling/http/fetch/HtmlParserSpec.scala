@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 
 import scala.util.Using
 
+import io.gatling.http.client.referrer.ReferrerPolicy
 import io.gatling.http.client.uri.Uri
 
 import org.scalatest.flatspec.AnyFlatSpecLike
@@ -119,5 +120,23 @@ class HtmlParserSpec extends AnyFlatSpecLike with Matchers {
       "http://a.test/page",
       """<style>@import url("http://b.test/inline.css");</style><link rel="stylesheet" href="http://b.test/style.css">""".toCharArray
     ) shouldBe List(css("http://b.test/inline.css"), css("http://b.test/style.css"))
+  }
+
+  "parsing a page with referrerpolicy attributes" should "give their policy to the img, script and link resources" in {
+    def withPolicy(policy: ReferrerPolicy) = ResourceReferrer(None, Some(policy))
+    embeddedResources(
+      "http://a.test/page",
+      """<img src="/img.png" referrerpolicy="No-Referrer">
+        |<script src="/script.js" referrerpolicy="origin"></script>
+        |<link rel="stylesheet" href="/style.css" referrerpolicy="unsafe-url">
+        |<img src="/invalid.png" referrerpolicy="foo">
+        |<embed src="/embed.swf" referrerpolicy="no-referrer">""".stripMargin.toCharArray
+    ) shouldBe List(
+      BasicResource(Uri.create("http://a.test/img.png"), withPolicy(ReferrerPolicy.NO_REFERRER)),
+      BasicResource(Uri.create("http://a.test/script.js"), withPolicy(ReferrerPolicy.ORIGIN)),
+      CssResource(Uri.create("http://a.test/style.css"), withPolicy(ReferrerPolicy.UNSAFE_URL)),
+      basic("http://a.test/invalid.png"),
+      basic("http://a.test/embed.swf")
+    )
   }
 }

@@ -74,6 +74,30 @@ class ReferrerPolicyTest {
   }
 
   @Test
+  void fromAttributeIgnoresCaseButNotLegacyKeywords() {
+    assertEquals(NO_REFERRER, fromAttribute("No-Referrer"));
+    assertNull(fromAttribute("never"));
+    assertNull(fromAttribute("foo"));
+    assertNull(fromAttribute(""));
+  }
+
+  @Test
+  void fromMetaContentSupportsLegacyKeywords() {
+    assertEquals(NO_REFERRER, fromMetaContent("No-Referrer"));
+    assertEquals(NO_REFERRER, fromMetaContent("never"));
+    assertEquals(UNSAFE_URL, fromMetaContent("always"));
+    assertEquals(STRICT_ORIGIN_WHEN_CROSS_ORIGIN, fromMetaContent("default"));
+    assertEquals(ORIGIN_WHEN_CROSS_ORIGIN, fromMetaContent("origin-when-crossorigin"));
+  }
+
+  @Test
+  void fromMetaContentIgnoresInvalidValuesAndLists() {
+    assertNull(fromMetaContent("foo"));
+    assertNull(fromMetaContent("no-referrer, unsafe-url"));
+    assertNull(fromMetaContent(""));
+  }
+
+  @Test
   void defaultIsStrictOriginWhenCrossOrigin() {
     assertEquals(STRICT_ORIGIN_WHEN_CROSS_ORIGIN, DEFAULT);
   }

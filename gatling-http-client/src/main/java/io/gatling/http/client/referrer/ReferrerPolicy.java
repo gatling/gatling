@@ -87,6 +87,51 @@ public enum ReferrerPolicy {
     return policy;
   }
 
+  private static ReferrerPolicy fromExactToken(String token) {
+    for (ReferrerPolicy policy : values()) {
+      if (policy.token.equals(token)) {
+        return policy;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * https://html.spec.whatwg.org/multipage/urls-and-fetching.html#referrer-policy-attribute: an
+   * enumerated attribute, matched ASCII case-insensitively, an invalid value meaning the document's
+   * policy
+   *
+   * @param value the value of a referrerpolicy attribute
+   * @return the policy, or null if the value isn't a valid one
+   */
+  public static ReferrerPolicy fromAttribute(String value) {
+    return fromExactToken(value.toLowerCase(Locale.ROOT));
+  }
+
+  /**
+   * https://html.spec.whatwg.org/multipage/semantics.html#meta-referrer: the content is matched
+   * ASCII case-insensitively, the legacy keywords are supported, and an invalid value, such as a
+   * list of tokens, is ignored, like Chrome
+   *
+   * @param content the content attribute of a meta element named referrer
+   * @return the policy, or null if the content isn't a valid one
+   */
+  public static ReferrerPolicy fromMetaContent(String content) {
+    String value = content.toLowerCase(Locale.ROOT);
+    switch (value) {
+      case "never":
+        return NO_REFERRER;
+      case "default":
+        return STRICT_ORIGIN_WHEN_CROSS_ORIGIN;
+      case "always":
+        return UNSAFE_URL;
+      case "origin-when-crossorigin":
+        return ORIGIN_WHEN_CROSS_ORIGIN;
+      default:
+        return fromExactToken(value);
+    }
+  }
+
   private static boolean isDowngrade(Uri referrer, Uri target) {
     return referrer.isSecured() && !target.isSecured();
   }

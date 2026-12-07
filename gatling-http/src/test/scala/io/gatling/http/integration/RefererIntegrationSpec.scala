@@ -89,6 +89,13 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
            |<link rel="stylesheet" href="$CrossOrigin/style-origin.css">""".stripMargin,
         "Referrer-Policy" -> "unsafe-url"
       )
+    case HttpRequest(HttpMethod.GET, "/meta-page") =>
+      html(
+        s"""<head><meta name="referrer" content="no-referrer"></head>
+           |<img src="/img-meta">
+           |<img src="$CrossOrigin/img-attr" referrerpolicy="unsafe-url">""".stripMargin,
+        "Referrer-Policy" -> "unsafe-url"
+      )
     case HttpRequest(HttpMethod.GET, "/style.css")        => css(s"""@import url("$PageOrigin/imported.css");""")
     case HttpRequest(HttpMethod.GET, "/style-origin.css") => css(s"""@import url("$PageOrigin/imported-origin.css");""", "Referrer-Policy" -> "origin")
     case _                                                => ok
@@ -205,6 +212,33 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
       verifyRequestTo("/imported.css", 1, referer(Some(s"$CrossOrigin/style.css")))
       // the stylesheet's origin policy
       verifyRequestTo("/imported-origin.css", 1, referer(Some(s"$CrossOrigin/")))
+    }
+  }
+
+  it should "honor the page's meta referrer and the referrerpolicy attributes with inferHtmlResources, like Chrome" in {
+    runWithHttpServer(handler(None)) { implicit httpServer =>
+      runScenario(
+        scenario("referer")
+          .exec(http("page").get("/meta-page"))
+          .exec(http("next").get("/next")),
+        protocolCustomizer = _.inferHtmlResources()
+      ).isFailed shouldBe false
+
+      verifyRequestTo("/img-meta", 1, referer(None))
+      verifyRequestTo("/img-attr", 1, referer(Some(s"$PageOrigin/meta-page")))
+      verifyRequestTo("/next", 1, referer(None))
+    }
+  }
+
+  it should "ignore the page's meta referrer without inferHtmlResources, as the body isn't buffered" in {
+    runWithHttpServer(handler(None)) { implicit httpServer =>
+      runScenario(
+        scenario("referer")
+          .exec(http("page").get("/meta-page"))
+          .exec(http("next").get("/next"))
+      ).isFailed shouldBe false
+
+      verifyRequestTo("/next", 1, referer(Some(s"$PageOrigin/meta-page")))
     }
   }
 

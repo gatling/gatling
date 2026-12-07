@@ -31,12 +31,15 @@ private[http] object RefererHandling {
   def storeReferrer(session: Session, referrer: Referrer): Session = session.set(RefererAttributeName, referrer)
 
   /**
-   * The last fetched HTML page becomes the document the next requests are sent on behalf of, with the referrer policy its Referrer-Policy header defines, or
-   * the browsers' default one.
+   * The last fetched HTML page becomes the document the next requests are sent on behalf of, with the referrer policy its `<meta name="referrer">` elements
+   * define, only honored with inferHtmlResources as otherwise the body isn't buffered, or else its Referrer-Policy header, or else the browsers' default one.
    */
   def storeReferer(request: Request, response: Response, protocol: HttpProtocol): Session => Session =
     if (protocol.requestPart.autoReferer && isHtml(response.headers) && !isAjax(request.getHeaders)) {
-      val policy = Option(ReferrerPolicy.parse(response.headers.getAll(ReferrerPolicy.REFERRER_POLICY))).getOrElse(ReferrerPolicy.DEFAULT)
+      val metaPolicy = if (protocol.responsePart.inferHtmlResources) MetaReferrerPolicy.find(response.body.chars) else None
+      val policy = metaPolicy
+        .orElse(Option(ReferrerPolicy.parse(response.headers.getAll(ReferrerPolicy.REFERRER_POLICY))))
+        .getOrElse(ReferrerPolicy.DEFAULT)
       _.set(RefererAttributeName, Referrer.forDocument(request.getUri, policy))
     } else {
       Session.Identity
