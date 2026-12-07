@@ -122,7 +122,7 @@ class HtmlParser extends StrictLogging {
         def processTag(): Unit =
           tag.getType match {
             case TagType.START | TagType.SELF_CLOSING =>
-              if (tag.isRawTag && tag.nameEquals(StyleTagName)) {
+              if (tag.nameEquals(StyleTagName)) {
                 inStyle = true
               } else if (tag.nameEquals(BaseTagName)) {
                 base = Option(tag.getAttributeValue(HrefAttribute)).map(_.toString)

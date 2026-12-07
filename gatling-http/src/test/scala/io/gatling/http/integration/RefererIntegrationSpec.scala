@@ -84,7 +84,8 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
       redirect(HttpResponseStatus.MOVED_PERMANENTLY, "/permanent-no-referrer-target", "Referrer-Policy" -> "no-referrer")
     case HttpRequest(HttpMethod.GET, "/css-page") =>
       html(
-        s"""<link rel="stylesheet" href="$CrossOrigin/style.css">
+        s"""<style>@import url("$CrossOrigin/inline-imported.css");</style>
+           |<link rel="stylesheet" href="$CrossOrigin/style.css">
            |<link rel="stylesheet" href="$CrossOrigin/style-origin.css">""".stripMargin,
         "Referrer-Policy" -> "unsafe-url"
       )
@@ -199,6 +200,7 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
       ).isFailed shouldBe false
 
       verifyRequestTo("/style.css", 1, referer(Some(s"$PageOrigin/css-page")))
+      verifyRequestTo("/inline-imported.css", 1, referer(Some(s"$PageOrigin/css-page")))
       // the page's unsafe-url policy
       verifyRequestTo("/imported.css", 1, referer(Some(s"$CrossOrigin/style.css")))
       // the stylesheet's origin policy

@@ -114,4 +114,10 @@ class HtmlParserSpec extends AnyFlatSpecLike with Matchers {
     )
   }
 
+  "parsing a page with an inline style" should "extract its @import" in {
+    embeddedResources(
+      "http://a.test/page",
+      """<style>@import url("http://b.test/inline.css");</style><link rel="stylesheet" href="http://b.test/style.css">""".toCharArray
+    ) shouldBe List(css("http://b.test/inline.css"), css("http://b.test/style.css"))
+  }
 }
