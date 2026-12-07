@@ -96,6 +96,14 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
            |<img src="$CrossOrigin/img-attr" referrerpolicy="unsafe-url">""".stripMargin,
         "Referrer-Policy" -> "unsafe-url"
       )
+    case HttpRequest(HttpMethod.GET, "/other-page")    => html("")
+    case HttpRequest(HttpMethod.GET, "/cached-page")   => html("", NettyHttpHeaderNames.CACHE_CONTROL -> "max-age=3600")
+    case HttpRequest(HttpMethod.GET, "/cached-origin") =>
+      html("", NettyHttpHeaderNames.CACHE_CONTROL -> "max-age=3600", "Referrer-Policy" -> "origin")
+    case request @ HttpRequest(HttpMethod.GET, "/revalidated-page") if request.headers.contains(NettyHttpHeaderNames.IF_NONE_MATCH) =>
+      respond(HttpResponseStatus.NOT_MODIFIED, NettyHttpHeaderNames.ETAG -> "\"v1\"")
+    case HttpRequest(HttpMethod.GET, "/revalidated-page") =>
+      html("", NettyHttpHeaderNames.CACHE_CONTROL -> "no-cache", NettyHttpHeaderNames.ETAG -> "\"v1\"", "Referrer-Policy" -> "origin")
     case HttpRequest(HttpMethod.GET, "/style.css")        => css(s"""@import url("$PageOrigin/imported.css");""")
     case HttpRequest(HttpMethod.GET, "/style-origin.css") => css(s"""@import url("$PageOrigin/imported-origin.css");""", "Referrer-Policy" -> "origin")
     case _                                                => ok
@@ -239,6 +247,43 @@ class RefererIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
       ).isFailed shouldBe false
 
       verifyRequestTo("/next", 1, referer(Some(s"$PageOrigin/meta-page")))
+    }
+  }
+
+  it should "keep a page reused from the cache as the referrer, with its policy, like Chrome" in {
+    runWithHttpServer(handler(None)) { implicit httpServer =>
+      runScenario(
+        scenario("referer")
+          .exec(http("cached1").get("/cached-page"))
+          .exec(http("cachedOrigin1").get("/cached-origin"))
+          .exec(http("other1").get("/other-page"))
+          .exec(http("cached2").get("/cached-page"))
+          .exec(http("afterCached").get("/after-cached"))
+          .exec(http("other2").get("/other-page"))
+          .exec(http("cachedOrigin2").get("/cached-origin"))
+          .exec(http("afterCachedOrigin").get("/after-cached-origin"))
+      ).isFailed shouldBe false
+
+      // served from the cache
+      verifyRequestTo("/cached-page", 1)
+      verifyRequestTo("/cached-origin", 1)
+      verifyRequestTo("/after-cached", 1, referer(Some(s"$PageOrigin/cached-page")))
+      verifyRequestTo("/after-cached-origin", 1, referer(Some(s"$PageOrigin/")))
+    }
+  }
+
+  it should "keep a revalidated page as the referrer, with the policy of its stored response, like Chrome" in {
+    runWithHttpServer(handler(None)) { implicit httpServer =>
+      runScenario(
+        scenario("referer")
+          .exec(http("revalidated1").get("/revalidated-page"))
+          .exec(http("other").get("/other-page"))
+          .exec(http("revalidated2").get("/revalidated-page"))
+          .exec(http("afterRevalidated").get("/after-revalidated"))
+      ).isFailed shouldBe false
+
+      verifyRequestTo("/revalidated-page", 2)
+      verifyRequestTo("/after-revalidated", 1, referer(Some(s"$PageOrigin/")))
     }
   }
 

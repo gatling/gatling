@@ -24,6 +24,7 @@ import io.gatling.core.util.cache.SessionCacheHandler
 import io.gatling.http.client.Request
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.protocol.HttpProtocol
+import io.gatling.http.referer.DocumentReferrerPolicies
 
 import io.netty.handler.codec.http.{ HttpHeaderNames, HttpHeaderValues, HttpHeaders, HttpMethod, HttpResponseStatus }
 
@@ -46,8 +47,10 @@ private[cache] final case class ContentCacheKey(uri: Uri, method: String, cookie
  *   the caching header fields of the stored response
  * @param statusCode
  *   the status code of the stored response
+ * @param document
+ *   the referrer policies of the stored response, if it's an HTML page
  */
-private[http] final case class ContentCacheEntry(freshUntil: Option[Long], headers: CacheHeaders, statusCode: Int) {
+private[http] final case class ContentCacheEntry(freshUntil: Option[Long], headers: CacheHeaders, statusCode: Int, document: Option[DocumentReferrerPolicies]) {
   def isFresh(nowMillis: Long): Boolean = freshUntil.exists(nowMillis < _)
 
   // like Chrome, only send validators for stored 200 and 206 responses
@@ -116,7 +119,14 @@ private[cache] trait HttpContentCacheSupport extends ExpiresSupport {
   private[this] val httpContentCacheHandler =
     new SessionCacheHandler[ContentCacheKey, ContentCacheEntry](HttpContentCacheAttributeName, configuration.http.perUserCacheMaxCapacity)
 
-  def cacheContent(session: Session, httpProtocol: HttpProtocol, request: Request, status: HttpResponseStatus, responseHeaders: HttpHeaders): Session =
+  def cacheContent(
+      session: Session,
+      httpProtocol: HttpProtocol,
+      request: Request,
+      status: HttpResponseStatus,
+      responseHeaders: HttpHeaders,
+      document: Option[DocumentReferrerPolicies]
+  ): Session =
     if (httpProtocol.requestPart.cache && httpContentCacheHandler.enabled) {
       val method = request.getMethod
       if (method == HttpMethod.GET || method == HttpMethod.HEAD) {
@@ -140,12 +150,12 @@ private[cache] trait HttpContentCacheSupport extends ExpiresSupport {
             if (!hasValidators) {
               session
             } else if (status == HttpResponseStatus.NOT_MODIFIED) {
-              storeResponse(session, key, status, responseHeaders, CacheHeaders(responseHeaders, cacheControl))
+              storeResponse(session, key, status, responseHeaders, CacheHeaders(responseHeaders, cacheControl), document)
             } else {
               httpContentCacheHandler.removeEntry(session, key)
             }
           } else {
-            storeResponse(session, key, status, responseHeaders, CacheHeaders(responseHeaders, cacheControl))
+            storeResponse(session, key, status, responseHeaders, CacheHeaders(responseHeaders, cacheControl), document)
           }
         }
       } else if (
@@ -168,20 +178,28 @@ private[cache] trait HttpContentCacheSupport extends ExpiresSupport {
       key: ContentCacheKey,
       status: HttpResponseStatus,
       responseHeaders: HttpHeaders,
-      responseCacheHeaders: CacheHeaders
+      responseCacheHeaders: CacheHeaders,
+      document: Option[DocumentReferrerPolicies]
   ): Session =
 
     if (status == HttpResponseStatus.NOT_MODIFIED) {
       // a 304 freshens the stored response it selects, RFC 9111 §4.3.4
       httpContentCacheHandler.getEntry(session, key) match {
         case Some(storedEntry) if storedEntry.headers.isSelectedBy(responseCacheHeaders) =>
-          store(session, key, storedEntry.headers.updatedWith(responseCacheHeaders), storedEntry.statusCode, responseHeaders)
+          store(
+            session,
+            key,
+            storedEntry.headers.updatedWith(responseCacheHeaders),
+            storedEntry.statusCode,
+            responseHeaders,
+            storedEntry.document.map(_.updatedWith(responseHeaders))
+          )
         case _ =>
           // no stored response is selected, the 304 must not be used to update anything
           session
       }
     } else {
-      store(session, key, responseCacheHeaders, status.code, responseHeaders)
+      store(session, key, responseCacheHeaders, status.code, responseHeaders, document)
     }
 
   private def store(
@@ -189,7 +207,8 @@ private[cache] trait HttpContentCacheSupport extends ExpiresSupport {
       key: ContentCacheKey,
       cacheHeaders: CacheHeaders,
       statusCode: Int,
-      responseHeaders: HttpHeaders
+      responseHeaders: HttpHeaders,
+      document: Option[DocumentReferrerPolicies]
   ): Session = {
     // a response with Vary: * can never be reused, RFC 9111 §4.1
     // like Chrome, any status code can be stored, what matters is that the response is fresh or can be revalidated
@@ -199,7 +218,7 @@ private[cache] trait HttpContentCacheSupport extends ExpiresSupport {
     val revalidable = ExpiresSupport.isConditionalizable(statusCode) && (cacheHeaders.etag.isDefined || cacheHeaders.lastModified.isDefined)
 
     if (storable && (freshUntilValue.isDefined || revalidable)) {
-      httpContentCacheHandler.addEntry(session, key, ContentCacheEntry(freshUntilValue, cacheHeaders, statusCode))
+      httpContentCacheHandler.addEntry(session, key, ContentCacheEntry(freshUntilValue, cacheHeaders, statusCode, document))
     } else {
       // the new response replaces the stored one, but can't be reused
       httpContentCacheHandler.removeEntry(session, key)

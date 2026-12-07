@@ -27,6 +27,7 @@ import io.gatling.http.engine.{ GatlingHttpListener, HttpEngine }
 import io.gatling.http.engine.response._
 import io.gatling.http.fetch.ResourceFetcher
 import io.gatling.http.protocol.HttpProtocol
+import io.gatling.http.referer.RefererHandling
 import io.gatling.http.response.HttpFailure
 
 import com.typesafe.scalalogging.StrictLogging
@@ -50,14 +51,25 @@ final class HttpTxExecutor(
       case _                   => tx
     }
 
+  // like Chrome, a page reused from the cache is still the referrer of the next requests
+  private def withCachedPageReferer(tx: HttpTx): HttpTx =
+    if (tx.resourceTx.isEmpty) {
+      val clientRequest = tx.request.clientRequest
+      val document = httpCaches.contentCacheEntry(tx.session, clientRequest).flatMap(_.document)
+      tx.copy(session = RefererHandling.storeReferer(clientRequest, document, tx.request.requestConfig.httpProtocol)(tx.session))
+    } else {
+      tx
+    }
+
   private def executeWithCache(origTx: HttpTx)(f: HttpTx => Unit): Unit = {
-    val tx = httpCaches.applyPermanentRedirect(origTx)
-    val clientRequest = tx.request.clientRequest
+    val redirectedTx = httpCaches.applyPermanentRedirect(origTx)
+    val clientRequest = redirectedTx.request.clientRequest
     val uri = clientRequest.getUri
 
-    if (!httpCaches.isFresh(tx.session, clientRequest)) {
-      f(withCacheValidators(tx))
+    if (!httpCaches.isFresh(redirectedTx.session, clientRequest)) {
+      f(withCacheValidators(redirectedTx))
     } else {
+      val tx = withCachedPageReferer(redirectedTx)
       resourceFetcher.newResourceAggregatorForCachedPage(tx) match {
         case Some(aggregator) =>
           logger.debug(

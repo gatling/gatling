@@ -26,9 +26,11 @@ import io.gatling.http.client.referrer.ReferrerPolicy
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.cookie.CookieSupport
 import io.gatling.http.protocol.HttpProtocol
-import io.gatling.http.referer.RefererHandling
+import io.gatling.http.referer.{ DocumentReferrerPolicies, RefererHandling }
 import io.gatling.http.response.Response
 import io.gatling.http.util.HttpHelper
+
+import io.netty.handler.codec.http.HttpResponseStatus
 
 sealed abstract class SessionProcessor(
     silent: Boolean,
@@ -67,8 +69,10 @@ sealed abstract class SessionProcessor(
   def updatedSession(session: Session, response: Response): (Session, Option[String]) = {
     def updateSessionAfterChecks(s1: Session, status: Status): Session = {
       val s2 = storeCookies(s1, response)
-      val s3 = updateReferer(s2, response)
-      val s4 = httpCaches.cacheContent(s3, httpProtocol, request, response.status, response.headers)
+      val document = DocumentReferrerPolicies(response, httpProtocol)
+      // the stored response is updated first, so that a 304 page has the policies its stored response has, updated with its header fields
+      val s3 = httpCaches.cacheContent(s2, httpProtocol, request, response.status, response.headers, document)
+      val s4 = updateReferer(s3, response, document)
       updateSessionStats(s4, response.startTimestamp, response.endTimestamp, status)
     }
 
@@ -116,7 +120,7 @@ sealed abstract class SessionProcessor(
       session
     }
 
-  protected def updateReferer(session: Session, response: Response): Session
+  protected def updateReferer(session: Session, response: Response, document: Option[DocumentReferrerPolicies]): Session
   protected def updateGroupRequestTimings(session: Session, startTimestamp: Long, endTimestamp: Long): Session
 }
 
@@ -137,8 +141,12 @@ final class RootSessionProcessor(
       httpProtocol,
       includeCredentials
     ) {
-  override protected def updateReferer(session: Session, response: Response): Session =
-    RefererHandling.storeReferer(request, response, httpProtocol)(session)
+  override protected def updateReferer(session: Session, response: Response, document: Option[DocumentReferrerPolicies]): Session = {
+    val pageDocument =
+      if (response.status == HttpResponseStatus.NOT_MODIFIED) httpCaches.contentCacheEntry(session, request).flatMap(_.document).orElse(document)
+      else document
+    RefererHandling.storeReferer(request, pageDocument, httpProtocol)(session)
+  }
 
   override protected def updateGroupRequestTimings(session: Session, startTimestamp: Long, endTimestamp: Long): Session =
     session.logGroupRequestTimings(startTimestamp, endTimestamp)
@@ -161,7 +169,7 @@ final class ResourceSessionProcessor(
       httpProtocol,
       includeCredentials
     ) {
-  override protected def updateReferer(session: Session, response: Response): Session = session
+  override protected def updateReferer(session: Session, response: Response, document: Option[DocumentReferrerPolicies]): Session = session
 
   override protected def updateGroupRequestTimings(session: Session, startTimestamp: Long, endTimestamp: Long): Session = session
 }

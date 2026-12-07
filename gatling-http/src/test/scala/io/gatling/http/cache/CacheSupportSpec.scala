@@ -509,7 +509,7 @@ class CacheSupportSpec extends AnyFlatSpecLike with Matchers with EmptySession {
       storeWith(requestFor(method), status, headers: _*)
 
     def storeWith(request: Request, status: Int, headers: (CharSequence, String)*): Unit =
-      session = fixedHttpCaches.cacheContent(session, protocol, request, HttpResponseStatus.valueOf(status), responseHeaders(headers: _*))
+      session = fixedHttpCaches.cacheContent(session, protocol, request, HttpResponseStatus.valueOf(status), responseHeaders(headers: _*), None)
 
     def entry: Option[ContentCacheEntry] = fixedHttpCaches.contentCacheEntry(session, request)
 
