@@ -127,6 +127,60 @@ class HttpIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
     }
   }
 
+  private val cssImportHandler: Handler = {
+    def respond(contentType: String, content: String): ChannelProcessor = {
+      val bytes = content.getBytes(StandardCharsets.UTF_8)
+      val response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK, Unpooled.wrappedBuffer(bytes))
+      response
+        .headers()
+        .set(NettyHttpHeaderName.CONTENT_TYPE, contentType)
+        .set(NettyHttpHeaderName.CONTENT_LENGTH, bytes.length)
+      ctx => ctx.channel.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE)
+    }
+
+    {
+      case HttpRequest(HttpMethod.GET, "/page")         => respond("text/html", "<html><body>Hello</body></html>")
+      case HttpRequest(HttpMethod.GET, "/style.css")    => respond("text/css", """@import url("imported.css");""")
+      case HttpRequest(HttpMethod.GET, "/imported.css") => respond("text/css", "body {}")
+    }
+  }
+
+  private def cssImportScenario =
+    scenario("CSS import")
+      .exec(
+        http("page")
+          .get("/page")
+          .resources(
+            http("style")
+              .get("/style.css")
+              .check(bodyString.exists)
+          )
+      )
+
+  it should "fetch the resources imported by an explicit CSS resource, when resource inferring is enabled" in {
+    runWithHttpServer(cssImportHandler) { implicit httpServer =>
+      val session = runScenario(cssImportScenario, protocolCustomizer = _.inferHtmlResources())
+
+      session.isFailed shouldBe false
+
+      verifyRequestTo("/page")
+      verifyRequestTo("/style.css")
+      verifyRequestTo("/imported.css")
+    }
+  }
+
+  it should "not fetch the resources imported by an explicit CSS resource, when resource inferring is disabled" in {
+    runWithHttpServer(cssImportHandler) { implicit httpServer =>
+      val session = runScenario(cssImportScenario)
+
+      session.isFailed shouldBe false
+
+      verifyRequestTo("/page")
+      verifyRequestTo("/style.css")
+      verifyRequestTo("/imported.css", 0)
+    }
+  }
+
   it should "send requests again without expectation when receiving a 417, reporting both" in {
     val handler: Handler = { case request @ HttpRequest(HttpMethod.POST, "/expect") =>
       val response =

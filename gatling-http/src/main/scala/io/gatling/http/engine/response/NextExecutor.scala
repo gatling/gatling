@@ -54,7 +54,7 @@ final class ResourceNextExecutor(
     resourceTx: ResourceTx
 ) extends NextExecutor {
   override def executeNext(session: Session, status: Status, response: Response): Unit =
-    if (isCss(response.headers)) {
+    if (tx.request.requestConfig.httpProtocol.responsePart.inferHtmlResources && isCss(response.headers)) {
       resourceTx.aggregator.onCssResourceFetched(
         resourceTx,
         status,
