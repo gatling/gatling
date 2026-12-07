@@ -24,7 +24,6 @@ import io.gatling.http.client.util.Pair;
 import io.gatling.netty.util.Transports;
 import io.netty.channel.EventLoop;
 import io.netty.channel.EventLoopGroup;
-import io.netty.channel.socket.nio.NioDatagramChannel;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.ssl.ApplicationProtocolConfig;
 import io.netty.handler.ssl.ApplicationProtocolNames;
@@ -69,7 +68,9 @@ public class GatlingHttpClient implements AutoCloseable {
     this.nameResolver =
         new InetAddressNameResolverWrapper(
             new DnsNameResolverBuilder(eventLoopGroup.next())
-                .datagramChannelFactory(NioDatagramChannel::new)
+                .datagramChannelFactory(
+                    Transports.newDatagramChannelFactory(
+                        config.isUseNativeTransport(), config.isUseIoUring()))
                 .build());
   }
 
