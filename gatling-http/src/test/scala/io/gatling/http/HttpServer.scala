@@ -123,6 +123,8 @@ private[http] class HttpServer(
   val ch = serverBootstrap.bind(new InetSocketAddress(port)).sync.channel
 
   def stop(): Unit = {
+    // close the listening socket synchronously, otherwise the next test can fail to bind the same port
+    ch.close.sync
     requests.asScala.foreach(ReferenceCountUtil.release)
     bossGroup.shutdownGracefully(0, 2, TimeUnit.SECONDS)
     workerGroup.shutdownGracefully(0, 2, TimeUnit.SECONDS)
