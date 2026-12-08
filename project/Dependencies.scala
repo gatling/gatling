@@ -8,7 +8,7 @@ object Dependencies {
   private val gatlingSharedCli               = "io.gatling"                    % "gatling-shared-cli"          % "0.1.0"
   private val gatlingSharedModel             = "io.gatling"                   %% "gatling-shared-model"        % "0.8.0"
   private val gatlingSharedUtil              = "io.gatling"                   %% "gatling-shared-util"         % "0.1.0"
-  private val nettyHttp                      = "io.netty"                      % "netty-codec-http"            % "4.2.21.Final"
+  private val nettyHttp                      = "io.netty"                      % "netty-codec-http"            % "4.2.22.Final"
   private val nettyBuffer                    = nettyHttp.withName("netty-buffer")
   private val nettyHandler                   = nettyHttp.withName("netty-handler")
   private val nettyProxy                     = nettyHttp.withName("netty-handler-proxy")
@@ -17,7 +17,7 @@ object Dependencies {
   private val nettyIoUring                   = nettyHttp.withName("netty-transport-native-io_uring").classifier("linux-x86_64").classifier("linux-aarch_64")
   private val nettyHttp2                     = nettyHttp.withName("netty-codec-http2")
   private val nettyResolverNativeOsX         = nettyHttp.withName("netty-resolver-dns-native-macos").classifier("osx-x86_64").classifier("osx-aarch_64")
-  private val nettyTcNative                  = "io.netty"                      % "netty-tcnative-classes"      % "2.0.86.Final"
+  private val nettyTcNative                  = "io.netty"                      % "netty-tcnative-classes"      % "2.0.87.Final"
   private val nettyTcNativeBoringSsl         = nettyTcNative.withName("netty-tcnative-boringssl-static").classifier("linux-x86_64").classifier("linux-aarch_64").classifier("osx-x86_64").classifier("osx-aarch_64").classifier("windows-x86_64")
   private val brotli4j                       = "com.aayushatharva.brotli4j"    % "brotli4j"                    % "1.24.0"
   private val brotli4jLinuxArm               = brotli4j.withName("native-linux-aarch64")
