@@ -42,15 +42,15 @@ final class JmsConnection(
   private val staticQueues = new ConcurrentHashMap[String, Destination]
   private val staticTopics = new ConcurrentHashMap[String, Destination]
 
-  def destination(jmsDestination: JmsDestination): Expression[Destination] = {
-    val jmsSession = sessionPool.jmsSession()
+  // called when building the actions, while names are resolved by the virtual users:
+  // a JMS session must not be used concurrently, so resolve with the calling thread's own session
+  def destination(jmsDestination: JmsDestination): Expression[Destination] =
     jmsDestination match {
-      case JmsDestination.TemporaryQueue => jmsSession.createTemporaryQueue().expressionSuccess
-      case JmsDestination.TemporaryTopic => jmsSession.createTemporaryTopic().expressionSuccess
-      case JmsDestination.Queue(name)    => name.map(n => staticQueues.computeIfAbsent(n, jmsSession.createQueue _))
-      case JmsDestination.Topic(name)    => name.map(n => staticTopics.computeIfAbsent(n, jmsSession.createTopic _))
+      case JmsDestination.TemporaryQueue => sessionPool.jmsSession().createTemporaryQueue().expressionSuccess
+      case JmsDestination.TemporaryTopic => sessionPool.jmsSession().createTemporaryTopic().expressionSuccess
+      case JmsDestination.Queue(name)    => name.map(n => staticQueues.computeIfAbsent(n, n => sessionPool.jmsSession().createQueue(n)))
+      case JmsDestination.Topic(name)    => name.map(n => staticTopics.computeIfAbsent(n, n => sessionPool.jmsSession().createTopic(n)))
     }
-  }
 
   private val producerPool = new JmsProducerPool(sessionPool)
 
