@@ -171,8 +171,18 @@ final case class HttpRequestBuilder(commonAttributes: CommonAttributes, bodyAttr
     )
   }
 
-  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
   private[http] def build(httpCaches: HttpCaches, httpProtocol: HttpProtocol, throttled: Boolean, configuration: GatlingConfiguration): HttpRequestDef = {
+    val (requestExpressionBuilder, requestConfig) = buildExpressionBuilderAndConfig(httpCaches, httpProtocol, throttled, configuration)
+    HttpRequestDef(commonAttributes.requestName, requestExpressionBuilder.build, requestConfig)
+  }
+
+  @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+  private[http] def buildExpressionBuilderAndConfig(
+      httpCaches: HttpCaches,
+      httpProtocol: HttpProtocol,
+      throttled: Boolean,
+      configuration: GatlingConfiguration
+  ): (HttpRequestExpressionBuilder, HttpRequestConfig) = {
     val requestChecks = httpAttributes.checks
 
     val requestAndProtocolChecks =
@@ -220,7 +230,6 @@ final case class HttpRequestBuilder(commonAttributes: CommonAttributes, bodyAttr
     }
 
     val requestExpressionBuilder = new HttpRequestExpressionBuilder(commonAttributes, bodyAttributes, httpAttributes, httpCaches, httpProtocol, configuration)
-    val resolvedRequestExpression = requestExpressionBuilder.build
 
     val checksumAlgorithms: List[ChecksumAlgorithm] =
       sortedChecks
@@ -233,9 +242,8 @@ final case class HttpRequestBuilder(commonAttributes: CommonAttributes, bodyAttr
       resolvedResponseTransformer.isDefined ||
       sortedChecks.exists(_.scope == Body)
 
-    HttpRequestDef(
-      commonAttributes.requestName,
-      resolvedRequestExpression,
+    (
+      requestExpressionBuilder,
       HttpRequestConfig(
         checks = sortedChecks,
         postChecks = postChecks,
