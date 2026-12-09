@@ -18,6 +18,7 @@ package io.gatling.jms.action
 
 import io.gatling.commons.stats.KO
 import io.gatling.commons.util.Clock
+import io.gatling.commons.util.Throwables._
 import io.gatling.commons.validation._
 import io.gatling.core.action._
 import io.gatling.core.actor.ActorRef
@@ -92,6 +93,8 @@ final class RequestReply(
 
       // the send timestamp, also when the matchId is only known after the send
       var sent = 0L
+      // registered before the send, when the matchId is known beforehand, so the reply can't come first
+      var registered: JmsTracker.Command.MessageSent = null
 
       new Around(
         before = () => {
@@ -105,7 +108,8 @@ final class RequestReply(
           // [e]
 
           if (matchId != null) {
-            tracker ! messageSent(matchId, sent, registeredAfterSend = false)
+            registered = messageSent(matchId, sent, registeredAfterSend = false)
+            tracker ! registered
           }
         },
         after = () =>
@@ -117,7 +121,18 @@ final class RequestReply(
                 statsEngine.logResponse(session.scenario, session.groups, requestName, sent, clock.nowMillis, KO, None, Some(error))
                 next ! session.markAsFailed
             }
+          },
+        onSendFailure = e => {
+          logger.debug(s"Failed to send message $requestName", e)
+          val error = s"Failed to send message: ${e.detailedMessage}"
+          if (registered != null) {
+            // let the tracker fail it, so it can't also time out
+            tracker ! JmsTracker.Command.SendFailed(registered, clock.nowMillis, error)
+          } else {
+            statsEngine.logResponse(session.scenario, session.groups, requestName, sent, clock.nowMillis, KO, None, Some(error))
+            next ! session.markAsFailed
           }
+        }
       )
     }
 }

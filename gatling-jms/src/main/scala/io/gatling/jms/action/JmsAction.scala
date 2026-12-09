@@ -17,6 +17,7 @@
 package io.gatling.jms.action
 
 import scala.concurrent.duration.FiniteDuration
+import scala.util.control.NonFatal
 
 import io.gatling.commons.validation._
 import io.gatling.core.action.RequestAction
@@ -30,11 +31,29 @@ import io.gatling.jms.request._
 
 import jakarta.jms.{ Message, MessageProducer }
 
-final class Around(before: () => Unit, after: () => Unit) {
+/**
+ * @param before
+ *   runs before the send
+ * @param after
+ *   runs once the send succeeded
+ * @param onSendFailure
+ *   runs instead of after when the send threw, and must move the virtual user to the next action
+ */
+final class Around(before: () => Unit, after: () => Unit, onSendFailure: Throwable => Unit) {
   def apply(f: => Any): Unit = {
     before()
-    f
-    after()
+    val sent =
+      try {
+        f
+        true
+      } catch {
+        case NonFatal(e) =>
+          onSendFailure(e)
+          false
+      }
+    if (sent) {
+      after()
+    }
   }
 }
 

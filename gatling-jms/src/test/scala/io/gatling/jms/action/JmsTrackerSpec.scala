@@ -261,6 +261,74 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     statsEngine.messages should contain(MockStatsEngine.Message.Response(emptySession.scenario, Nil, "beforeSend", 15, 30, OK, None, None))
   }
 
+  it should "fail a request whose send failed, and not time it out later" in {
+    val statsEngine = new MockStatsEngine
+    val nextActor = mockActorRef[Session]("next")
+    val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
+
+    val sent = JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      1,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("next", nextActor),
+      "sendFailed",
+      registeredAfterSend = false
+    )
+    tracker ! sent
+    tracker ! JmsTracker.Command.SendFailed(sent, 20, "Failed to send message: boom")
+
+    nextActor.expectMsgType[Session]() shouldBe emptySession.markAsFailed
+    statsEngine.messages should contain(
+      MockStatsEngine.Message.Response(emptySession.scenario, Nil, "sendFailed", 15, 20, KO, None, Some("Failed to send message: boom"))
+    )
+    // the 1 ms reply timeout would have fired by now if the request was still tracked
+    @SuppressWarnings(Array("org.wartremover.warts.ThreadSleep"))
+    def waitForTimeoutScans(): Unit = Thread.sleep((configuration.jms.replyTimeoutScanPeriod * 2).toMillis)
+    waitForTimeoutScans()
+    nextActor.expectNoMsg()
+  }
+
+  it should "not fail the in-flight request when the send of a duplicate failed" in {
+    val statsEngine = new MockStatsEngine
+    val firstActor = mockActorRef[Session]("first")
+    val secondActor = mockActorRef[Session]("second")
+    val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
+
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("first", firstActor),
+      "first",
+      registeredAfterSend = false
+    )
+    val duplicate = JmsTracker.Command.MessageSent(
+      "1",
+      20,
+      0,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("second", secondActor),
+      "second",
+      registeredAfterSend = false
+    )
+    tracker ! duplicate
+    secondActor.expectMsgType[Session]() shouldBe emptySession.markAsFailed
+
+    tracker ! JmsTracker.Command.SendFailed(duplicate, 25, "Failed to send message: boom")
+    tracker ! JmsTracker.Command.MessageReceived("1", 30, textMessage("test"))
+
+    firstActor.expectMsgType[Session]() shouldBe emptySession
+    secondActor.expectNoMsg()
+  }
+
   it should "process replies that are neither text nor bytes messages" in {
     val statsEngine = new MockStatsEngine
     val nextActor = mockActorRef[Session]("next")
@@ -282,4 +350,5 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     nextActor.expectMsgType[Session]() shouldBe emptySession
     statsEngine.messages should contain(MockStatsEngine.Message.Response(emptySession.scenario, Nil, "map", 15, 30, OK, None, None))
   }
+
 }

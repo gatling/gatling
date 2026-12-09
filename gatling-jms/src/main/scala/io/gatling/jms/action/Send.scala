@@ -16,8 +16,9 @@
 
 package io.gatling.jms.action
 
-import io.gatling.commons.stats.OK
+import io.gatling.commons.stats.{ KO, OK }
 import io.gatling.commons.util.Clock
+import io.gatling.commons.util.Throwables._
 import io.gatling.commons.validation._
 import io.gatling.core.action._
 import io.gatling.core.actor.ActorRef
@@ -48,7 +49,9 @@ final class Send(
 
   override protected def aroundSend(requestName: String, session: Session, message: Message): Validation[Around] =
     new Around(
-      before = () => {
+      before = () => (),
+      // only move on once the message was actually sent: on the event loop, next would run the rest of the scenario before the send
+      after = () => {
         if (logger.underlying.isDebugEnabled) {
           logMessage(s"Message sent JMSMessageID=${message.getJMSMessageID}", message)
         }
@@ -57,6 +60,11 @@ final class Send(
         statsEngine.logResponse(session.scenario, session.groups, requestName, now, now, OK, None, None)
         next ! session
       },
-      after = () => ()
+      onSendFailure = e => {
+        logger.debug(s"Failed to send message $requestName", e)
+        val now = clock.nowMillis
+        statsEngine.logResponse(session.scenario, session.groups, requestName, now, now, KO, None, Some(s"Failed to send message: ${e.detailedMessage}"))
+        next ! session.markAsFailed
+      }
     ).success
 }

@@ -60,6 +60,11 @@ object JmsTracker {
         message: Message
     ) extends Command
 
+    /**
+     * The send of a message that was already registered with MessageSent failed
+     */
+    final case class SendFailed(messageSent: MessageSent, failed: Long, error: String) extends Command
+
     case object TimeoutScan extends Command
   }
 }
@@ -124,6 +129,14 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
           // either the reply came before its MessageSent, or the request already timed out, or the reply is a duplicate
           unmatchedReplies += reply.matchId -> reply
           triggerPeriodicTimeoutScan()
+      }
+      stay
+
+    case SendFailed(messageSent, failed, error) =>
+      // only if it's still in flight: a duplicate matchId was already failed, and the entry would then be another request's
+      if (sentMessages.get(messageSent.matchId).exists(_ eq messageSent)) {
+        sentMessages.remove(messageSent.matchId)
+        executeNext(messageSent.session.markAsFailed, messageSent.sent, failed, KO, messageSent.next, messageSent.requestName, Some(error))
       }
       stay
 
