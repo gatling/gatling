@@ -46,6 +46,16 @@ package object session {
 
   implicit class RichExpression[T](val expression: Expression[T]) extends AnyVal {
     def map[U](f: T => U): Expression[U] = expression(_).map(f)
+
+    /**
+     * Like map, but a static expression stays static: f is applied once, here, instead of on every evaluation. So f must be pure and must not throw, e.g. a
+     * constructor that only captures its arguments, such as the checks' extractors and validators.
+     */
+    private[gatling] def mapStatic[U](f: T => U): Expression[U] =
+      expression match {
+        case StaticValueExpression(value) => StaticValueExpression(f(value))
+        case _                            => map(f)
+      }
     def safe: Expression[T] = session => safely()(expression(session))
   }
 

@@ -26,7 +26,7 @@ abstract class JmesPathCheckBuilderBase[T, X: JsonFilter](
     name: String,
     private[jmespath] val path: Expression[String],
     private[jmespath] val jmesPaths: JmesPaths
-) extends CheckBuilder.Find.Default[T, JsonNode, X](path.map(new JmesPathExtractor(name, _, jmesPaths)), logActualValueInError = true) {
+) extends CheckBuilder.Find.Default[T, JsonNode, X](path.mapStatic(new JmesPathExtractor(name, _, jmesPaths)), logActualValueInError = true) {
   override protected def preparedSubset: Option[PreparedSubset] =
     path match {
       case StaticValueExpression(staticPath) => jmesPaths.subset(staticPath)

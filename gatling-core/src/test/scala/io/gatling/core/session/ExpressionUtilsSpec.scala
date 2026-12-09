@@ -43,4 +43,23 @@ class ExpressionUtilsSpec extends AnyFlatSpecLike with Matchers with ValidationV
     val newExpr = expr.map(_.toUpperCase(Locale.ROOT))
     newExpr(emptySession).succeeded shouldBe "FOO"
   }
+
+  "mapStatic" should "apply the function once, when building, to a static expression" in {
+    var calls = 0
+    val newExpr = "foo".expressionSuccess.mapStatic { s =>
+      calls += 1
+      s.toUpperCase(Locale.ROOT)
+    }
+    calls shouldBe 1
+    newExpr shouldBe a[StaticValueExpression[_]]
+    newExpr(emptySession).succeeded shouldBe "FOO"
+    newExpr(emptySession).succeeded shouldBe "FOO"
+    calls shouldBe 1
+  }
+
+  it should "apply the function on every evaluation of a dynamic expression" in {
+    val newExpr = "#{foo}".el[String].mapStatic(_.toUpperCase(Locale.ROOT))
+    newExpr(emptySession.set("foo", "bar")).succeeded shouldBe "BAR"
+    newExpr(emptySession.set("foo", "baz")).succeeded shouldBe "BAZ"
+  }
 }

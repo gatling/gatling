@@ -58,7 +58,7 @@ object CheckBuilder {
 
       protected def findAllExtractor: Expression[Extractor[P, Seq[X]]]
 
-      private def findRandomExtractor: Expression[Extractor[P, X]] = findAllExtractor.map { fae =>
+      private def findRandomExtractor: Expression[Extractor[P, X]] = findAllExtractor.mapStatic { fae =>
         new Extractor[P, X] {
           override def name: String = fae.name
           override def arity: String = "findRandom"
@@ -70,7 +70,7 @@ object CheckBuilder {
         }
       }
 
-      private def findManyRandomExtractor(num: Int, failIfLess: Boolean): Expression[Extractor[P, Seq[X]]] = findAllExtractor.map { fae =>
+      private def findManyRandomExtractor(num: Int, failIfLess: Boolean): Expression[Extractor[P, Seq[X]]] = findAllExtractor.mapStatic { fae =>
         new Extractor[P, Seq[X]] {
           override def name: String = fae.name
           override def arity: String = s"findRandom($num, $failIfLess)"
@@ -174,7 +174,7 @@ object CheckBuilder {
           extractedF: Validation[Option[X]] => Validation[Option[X2]],
           arityF: String => String
       ): Validate[T, P, X2] =
-        copy(extractor = extractor.map(mapExtractor(extractedF, arityF)))
+        copy(extractor = extractor.mapStatic(mapExtractor(extractedF, arityF)))
 
       private def transformWithSession0[X2](
           extractedF: (Session, Validation[Option[X]]) => Validation[Option[X2]],
@@ -261,24 +261,24 @@ object CheckBuilder {
         )
 
       override def is(expected: Expression[X])(implicit equality: Equality[X]): Final[T, P] =
-        validate(expected.map(new Matcher.Is(_, equality)))
+        validate(expected.mapStatic(new Matcher.Is(_, equality)))
       override def isNull: Final[T, P] = validate(new Matcher.IsNull[X].expressionSuccess)
       override def not(expected: Expression[X])(implicit equality: Equality[X]): Final[T, P] =
-        validate(expected.map(new Matcher.Not(_, equality)))
+        validate(expected.mapStatic(new Matcher.Not(_, equality)))
       override def notNull: Final[T, P] = validate(new Matcher.NotNull[X].expressionSuccess)
-      override def in(expected: X*): Final[T, P] = validate(expected.expressionSuccess.map(new Matcher.In(_)))
-      override def in(expected: Expression[Seq[X]]): Final[T, P] = validate(expected.map(new Matcher.In(_)))
+      override def in(expected: X*): Final[T, P] = validate(expected.expressionSuccess.mapStatic(new Matcher.In(_)))
+      override def in(expected: Expression[Seq[X]]): Final[T, P] = validate(expected.mapStatic(new Matcher.In(_)))
       override def exists: Final[T, P] = validate(new Validator.Exists[X]().expressionSuccess)
       override def notExists: Final[T, P] = validate(new Validator.NotExists[X]().expressionSuccess)
       override def optional: Final[T, P] = validate(new Validator.Optional[X]().expressionSuccess)
       override def lt(expected: Expression[X])(implicit ordering: Ordering[X]): Final[T, P] =
-        validate(expected.map(new Matcher.Compare("lessThan", "less than", ordering.lt, _)))
+        validate(expected.mapStatic(new Matcher.Compare("lessThan", "less than", ordering.lt, _)))
       override def lte(expected: Expression[X])(implicit ordering: Ordering[X]): Final[T, P] =
-        validate(expected.map(new Matcher.Compare("lessThanOrEqual", "less than or equal to", ordering.lteq, _)))
+        validate(expected.mapStatic(new Matcher.Compare("lessThanOrEqual", "less than or equal to", ordering.lteq, _)))
       override def gt(expected: Expression[X])(implicit ordering: Ordering[X]): Final[T, P] =
-        validate(expected.map(new Matcher.Compare("greaterThan", "greater than", ordering.gt, _)))
+        validate(expected.mapStatic(new Matcher.Compare("greaterThan", "greater than", ordering.gt, _)))
       override def gte(expected: Expression[X])(implicit ordering: Ordering[X]): Final[T, P] =
-        validate(expected.map(new Matcher.Compare("greaterThanOrEqual", "greater than or equal to", ordering.gteq, _)))
+        validate(expected.mapStatic(new Matcher.Compare("greaterThanOrEqual", "greater than or equal to", ordering.gteq, _)))
     }
   }
 

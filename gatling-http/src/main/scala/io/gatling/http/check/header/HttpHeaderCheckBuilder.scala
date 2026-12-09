@@ -26,9 +26,10 @@ trait HttpHeaderCheckType
 
 final class HttpHeaderCheckBuilder(headerName: Expression[CharSequence])
     extends CheckBuilder.MultipleFind.Default[HttpHeaderCheckType, Response, String](logActualValueInError = true) {
-  override protected def findExtractor(occurrence: Int): Expression[Extractor[Response, String]] = headerName.map(HttpHeaderExtractors.find(_, occurrence))
-  override protected def findAllExtractor: Expression[Extractor[Response, Seq[String]]] = headerName.map(HttpHeaderExtractors.findAll)
-  override protected def countExtractor: Expression[Extractor[Response, Int]] = headerName.map(HttpHeaderExtractors.count)
+  override protected def findExtractor(occurrence: Int): Expression[Extractor[Response, String]] =
+    headerName.mapStatic(HttpHeaderExtractors.find(_, occurrence))
+  override protected def findAllExtractor: Expression[Extractor[Response, Seq[String]]] = headerName.mapStatic(HttpHeaderExtractors.findAll)
+  override protected def countExtractor: Expression[Extractor[Response, Int]] = headerName.mapStatic(HttpHeaderExtractors.count)
 }
 
 object HttpHeaderCheckMaterializer {

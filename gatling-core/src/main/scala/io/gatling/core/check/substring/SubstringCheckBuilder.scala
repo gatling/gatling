@@ -23,7 +23,7 @@ sealed trait SubstringCheckType
 
 final class SubstringCheckBuilder(pattern: Expression[String])
     extends CheckBuilder.MultipleFind.Default[SubstringCheckType, String, Int](logActualValueInError = true) {
-  override protected def findExtractor(occurrence: Int): Expression[Extractor[String, Int]] = pattern.map(SubstringExtractors.find(_, occurrence))
-  override protected def findAllExtractor: Expression[Extractor[String, Seq[Int]]] = pattern.map(SubstringExtractors.findAll)
-  override protected def countExtractor: Expression[Extractor[String, Int]] = pattern.map(SubstringExtractors.count)
+  override protected def findExtractor(occurrence: Int): Expression[Extractor[String, Int]] = pattern.mapStatic(SubstringExtractors.find(_, occurrence))
+  override protected def findAllExtractor: Expression[Extractor[String, Seq[Int]]] = pattern.mapStatic(SubstringExtractors.findAll)
+  override protected def countExtractor: Expression[Extractor[String, Int]] = pattern.mapStatic(SubstringExtractors.count)
 }

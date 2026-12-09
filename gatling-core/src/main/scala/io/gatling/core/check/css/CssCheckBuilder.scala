@@ -39,7 +39,8 @@ class CssCheckBuilder[X: NodeConverter] private[css] (
     private[css] val selectors: CssSelectors
 ) extends CheckBuilder.MultipleFind.Default[CssCheckType, NodeSelector, X](logActualValueInError = true) {
   override protected def findExtractor(occurrence: Int): Expression[Extractor[NodeSelector, X]] =
-    expression.map(CssExtractors.find(_, nodeAttribute, occurrence, selectors))
-  override protected def findAllExtractor: Expression[Extractor[NodeSelector, Seq[X]]] = expression.map(CssExtractors.findAll(_, nodeAttribute, selectors))
-  override protected def countExtractor: Expression[Extractor[NodeSelector, Int]] = expression.map(CssExtractors.count(_, nodeAttribute, selectors))
+    expression.mapStatic(CssExtractors.find(_, nodeAttribute, occurrence, selectors))
+  override protected def findAllExtractor: Expression[Extractor[NodeSelector, Seq[X]]] =
+    expression.mapStatic(CssExtractors.findAll(_, nodeAttribute, selectors))
+  override protected def countExtractor: Expression[Extractor[NodeSelector, Int]] = expression.mapStatic(CssExtractors.count(_, nodeAttribute, selectors))
 }

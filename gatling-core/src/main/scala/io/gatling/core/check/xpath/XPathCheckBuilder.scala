@@ -29,7 +29,7 @@ final class XPathCheckBuilder(
     xmlParsers: XmlParsers
 ) extends CheckBuilder.MultipleFind.Default[XPathCheckType, XdmNode, String](logActualValueInError = true) {
   override protected def findExtractor(occurrence: Int): Expression[Extractor[XdmNode, String]] =
-    path.map(XPathExtractors.find(_, namespaces, occurrence, xmlParsers))
-  override protected def findAllExtractor: Expression[Extractor[XdmNode, Seq[String]]] = path.map(XPathExtractors.findAll(_, namespaces, xmlParsers))
-  override protected def countExtractor: Expression[Extractor[XdmNode, Int]] = path.map(XPathExtractors.count(_, namespaces, xmlParsers))
+    path.mapStatic(XPathExtractors.find(_, namespaces, occurrence, xmlParsers))
+  override protected def findAllExtractor: Expression[Extractor[XdmNode, Seq[String]]] = path.mapStatic(XPathExtractors.findAll(_, namespaces, xmlParsers))
+  override protected def countExtractor: Expression[Extractor[XdmNode, Int]] = path.mapStatic(XPathExtractors.count(_, namespaces, xmlParsers))
 }

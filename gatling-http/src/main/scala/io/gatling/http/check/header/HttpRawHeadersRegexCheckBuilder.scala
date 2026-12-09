@@ -45,9 +45,9 @@ class HttpRawHeadersRegexCheckBuilder[X: GroupExtractor] private[header] (
     private[header] val patterns: Patterns
 ) extends CheckBuilder.MultipleFind.Default[HttpRawHeadersRegexCheckType, String, X](logActualValueInError = false) {
   override protected def findExtractor(occurrence: Int): Expression[Extractor[String, X]] =
-    pattern.map(RegexExtractors.find[X]("rawHeadersRegex", _, occurrence, patterns))
-  override protected def findAllExtractor: Expression[Extractor[String, Seq[X]]] = pattern.map(RegexExtractors.findAll[X]("rawHeadersRegex", _, patterns))
-  override protected def countExtractor: Expression[Extractor[String, Int]] = pattern.map(RegexExtractors.count("rawHeadersRegex", _, patterns))
+    pattern.mapStatic(RegexExtractors.find[X]("rawHeadersRegex", _, occurrence, patterns))
+  override protected def findAllExtractor: Expression[Extractor[String, Seq[X]]] = pattern.mapStatic(RegexExtractors.findAll[X]("rawHeadersRegex", _, patterns))
+  override protected def countExtractor: Expression[Extractor[String, Int]] = pattern.mapStatic(RegexExtractors.count("rawHeadersRegex", _, patterns))
 }
 
 object HttpRawHeadersRegexCheckMaterializer {

@@ -26,27 +26,28 @@ trait Extractor[P, X] {
 
 final class FindExtractor[P, X](val name: String, extractor: P => Validation[Option[X]]) extends Extractor[P, X] {
   override def apply(prepared: P): Validation[Option[X]] = extractor(prepared)
-  override val arity = "find"
+  override def arity: String = "find"
 }
 
+// name and arity are only used in error messages: only build them when a check fails
 abstract class CriterionExtractor[P, T, X](checkName: String, criterion: T) extends Extractor[P, X] {
-  override val name = s"$checkName($criterion)"
+  override def name: String = s"$checkName($criterion)"
 }
 
 class FindCriterionExtractor[P, T, X](checkName: String, criterion: T, occurrence: Int, extractor: P => Validation[Option[X]])
     extends CriterionExtractor[P, T, X](checkName, criterion) {
   override def apply(prepared: P): Validation[Option[X]] = extractor(prepared)
-  override val arity: String = if (occurrence == 0) "find" else s"find($occurrence)"
+  override def arity: String = if (occurrence == 0) "find" else s"find($occurrence)"
 }
 
 final class FindAllCriterionExtractor[P, T, X](checkName: String, criterion: T, extractor: P => Validation[Option[Seq[X]]])
     extends CriterionExtractor[P, T, Seq[X]](checkName, criterion) {
   override def apply(prepared: P): Validation[Option[Seq[X]]] = extractor(prepared)
-  override val arity = "findAll"
+  override def arity: String = "findAll"
 }
 
 final class CountCriterionExtractor[P, T](checkName: String, criterion: T, extractor: P => Validation[Option[Int]])
     extends CriterionExtractor[P, T, Int](checkName, criterion) {
   override def apply(prepared: P): Validation[Option[Int]] = extractor(prepared)
-  override val arity = "count"
+  override def arity: String = "count"
 }

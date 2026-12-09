@@ -36,7 +36,7 @@ class RegexCheckBuilder[X: GroupExtractor] private[regex] (
     private[regex] val patterns: Patterns
 ) extends CheckBuilder.MultipleFind.Default[RegexCheckType, String, X](logActualValueInError = true) {
   override protected def findExtractor(occurrence: Int): Expression[Extractor[String, X]] =
-    pattern.map(RegexExtractors.find[X]("regex", _, occurrence, patterns))
-  override protected def findAllExtractor: Expression[Extractor[String, Seq[X]]] = pattern.map(RegexExtractors.findAll[X]("regex", _, patterns))
-  override protected def countExtractor: Expression[Extractor[String, Int]] = pattern.map(RegexExtractors.count("regex", _, patterns))
+    pattern.mapStatic(RegexExtractors.find[X]("regex", _, occurrence, patterns))
+  override protected def findAllExtractor: Expression[Extractor[String, Seq[X]]] = pattern.mapStatic(RegexExtractors.findAll[X]("regex", _, patterns))
+  override protected def countExtractor: Expression[Extractor[String, Int]] = pattern.mapStatic(RegexExtractors.count("regex", _, patterns))
 }

@@ -43,9 +43,10 @@ class CurrentLocationRegexCheckBuilder[X: GroupExtractor] private[url] (
     private[url] val patterns: Patterns
 ) extends CheckBuilder.MultipleFind.Default[CurrentLocationRegexCheckType, String, X](logActualValueInError = true) {
   override protected def findExtractor(occurrence: Int): Expression[Extractor[String, X]] =
-    pattern.map(RegexExtractors.find[X]("currentLocationRegex", _, occurrence, patterns))
-  override protected def findAllExtractor: Expression[Extractor[String, Seq[X]]] = pattern.map(RegexExtractors.findAll[X]("currentLocationRegex", _, patterns))
-  override protected def countExtractor: Expression[Extractor[String, Int]] = pattern.map(RegexExtractors.count("currentLocationRegex", _, patterns))
+    pattern.mapStatic(RegexExtractors.find[X]("currentLocationRegex", _, occurrence, patterns))
+  override protected def findAllExtractor: Expression[Extractor[String, Seq[X]]] =
+    pattern.mapStatic(RegexExtractors.findAll[X]("currentLocationRegex", _, patterns))
+  override protected def countExtractor: Expression[Extractor[String, Int]] = pattern.mapStatic(RegexExtractors.count("currentLocationRegex", _, patterns))
 }
 
 object CurrentLocationRegexCheckMaterializer {
