@@ -38,7 +38,17 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     val nextActor = mockActorRef[Session]("next")
     val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
 
-    tracker ! JmsTracker.Command.MessageSent("1", 15, 0, Nil, Nil, emptySession, new ActorDelegatingAction("next", nextActor), "success")
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("next", nextActor),
+      "success",
+      registeredAfterSend = false
+    )
     tracker ! JmsTracker.Command.MessageReceived("1", 30, textMessage("test"))
 
     val nextSession = nextActor.expectMsgType[Session]()
@@ -54,7 +64,17 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     val nextActor = mockActorRef[Session]("next")
     val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
 
-    tracker ! JmsTracker.Command.MessageSent("1", 15, 0, List(failedCheck), Nil, emptySession, new ActorDelegatingAction("next", nextActor), "failure")
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      List(failedCheck),
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("next", nextActor),
+      "failure",
+      registeredAfterSend = false
+    )
     tracker ! JmsTracker.Command.MessageReceived("1", 30, textMessage("test"))
 
     val nextSession = nextActor.expectMsgType[Session]()
@@ -70,7 +90,17 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     val nextActor = mockActorRef[Session]("next")
     val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
 
-    tracker ! JmsTracker.Command.MessageSent("1", 15, 0, List(check), Nil, emptySession, new ActorDelegatingAction("next", nextActor), "updated")
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      List(check),
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("next", nextActor),
+      "updated",
+      registeredAfterSend = false
+    )
     tracker ! JmsTracker.Command.MessageReceived("1", 30, textMessage("<id>5</id>"))
 
     val nextSession = nextActor.expectMsgType[Session]()
@@ -86,14 +116,34 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
 
     val groupSession = emptySession.enterGroup("group", clock.nowMillis)
-    tracker ! JmsTracker.Command.MessageSent("1", 15, 0, Nil, Nil, groupSession, new ActorDelegatingAction("next", nextActor), "logGroupResponse")
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      Nil,
+      Nil,
+      groupSession,
+      new ActorDelegatingAction("next", nextActor),
+      "logGroupResponse",
+      registeredAfterSend = false
+    )
     tracker ! JmsTracker.Command.MessageReceived("1", 30, textMessage("group"))
 
     val newSession = groupSession.logGroupRequestTimings(15, 30)
     val nextSession1 = nextActor.expectMsgType[Session]()
 
     val failedCheck = simpleCheck(_ => false)
-    tracker ! JmsTracker.Command.MessageSent("2", 25, 0, List(failedCheck), Nil, newSession, new ActorDelegatingAction("next", nextActor), "logGroupResponse")
+    tracker ! JmsTracker.Command.MessageSent(
+      "2",
+      25,
+      0,
+      List(failedCheck),
+      Nil,
+      newSession,
+      new ActorDelegatingAction("next", nextActor),
+      "logGroupResponse",
+      registeredAfterSend = false
+    )
     tracker ! JmsTracker.Command.MessageReceived("2", 50, textMessage("group"))
 
     val nextSession2 = nextActor.expectMsgType[Session]()
@@ -108,8 +158,28 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     val secondActor = mockActorRef[Session]("second")
     val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
 
-    tracker ! JmsTracker.Command.MessageSent("1", 15, 0, Nil, Nil, emptySession, new ActorDelegatingAction("first", firstActor), "first")
-    tracker ! JmsTracker.Command.MessageSent("1", 20, 0, Nil, Nil, emptySession, new ActorDelegatingAction("second", secondActor), "second")
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("first", firstActor),
+      "first",
+      registeredAfterSend = false
+    )
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      20,
+      0,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("second", secondActor),
+      "second",
+      registeredAfterSend = false
+    )
 
     secondActor.expectMsgType[Session]() shouldBe emptySession.markAsFailed
 
@@ -120,12 +190,93 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     statsEngine.messages.collect { case r: MockStatsEngine.Message.Response if r.requestName == "second" => r.status } shouldBe Seq(KO)
   }
 
+  it should "match a reply received before its request was registered" in {
+    val statsEngine = new MockStatsEngine
+    val nextActor = mockActorRef[Session]("next")
+    val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
+
+    // with the JMSMessageID matcher, the request is only registered once it was sent, so a fast reply can come first
+    tracker ! JmsTracker.Command.MessageReceived("1", 30, textMessage("test"))
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("next", nextActor),
+      "early",
+      registeredAfterSend = true
+    )
+
+    nextActor.expectMsgType[Session]() shouldBe emptySession
+    statsEngine.messages should contain(MockStatsEngine.Message.Response(emptySession.scenario, Nil, "early", 15, 30, OK, None, None))
+  }
+
+  it should "never report a reply received before its request as received before it was sent" in {
+    val statsEngine = new MockStatsEngine
+    val nextActor = mockActorRef[Session]("next")
+    val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
+
+    tracker ! JmsTracker.Command.MessageReceived("1", 10, textMessage("test"))
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("next", nextActor),
+      "early",
+      registeredAfterSend = true
+    )
+
+    nextActor.expectMsgType[Session]()
+    statsEngine.messages should contain(MockStatsEngine.Message.Response(emptySession.scenario, Nil, "early", 15, 15, OK, None, None))
+  }
+
+  it should "not match a reply received before a request registered before its send" in {
+    val statsEngine = new MockStatsEngine
+    val nextActor = mockActorRef[Session]("next")
+    val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
+
+    // e.g. a late or duplicate reply to an earlier request with the same correlation id
+    tracker ! JmsTracker.Command.MessageReceived("1", 10, textMessage("stale"))
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("next", nextActor),
+      "beforeSend",
+      registeredAfterSend = false
+    )
+    nextActor.expectNoMsg()
+
+    // still in flight: matched by its own reply
+    tracker ! JmsTracker.Command.MessageReceived("1", 30, textMessage("test"))
+    nextActor.expectMsgType[Session]() shouldBe emptySession
+    statsEngine.messages should contain(MockStatsEngine.Message.Response(emptySession.scenario, Nil, "beforeSend", 15, 30, OK, None, None))
+  }
+
   it should "process replies that are neither text nor bytes messages" in {
     val statsEngine = new MockStatsEngine
     val nextActor = mockActorRef[Session]("next")
     val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
 
-    tracker ! JmsTracker.Command.MessageSent("1", 15, 0, Nil, Nil, emptySession, new ActorDelegatingAction("next", nextActor), "map")
+    tracker ! JmsTracker.Command.MessageSent(
+      "1",
+      15,
+      0,
+      Nil,
+      Nil,
+      emptySession,
+      new ActorDelegatingAction("next", nextActor),
+      "map",
+      registeredAfterSend = false
+    )
     tracker ! JmsTracker.Command.MessageReceived("1", 30, mock[MapMessage])
 
     nextActor.expectMsgType[Session]() shouldBe emptySession

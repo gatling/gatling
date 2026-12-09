@@ -77,30 +77,44 @@ final class RequestReply(
     } yield {
       val tracker = jmsConnection.tracker(resolvedTrackerDestination, resolvedSelector, protocol.listenerThreadCount, messageMatcher)
 
+      def messageSent(matchId: String, sent: Long, registeredAfterSend: Boolean): JmsTracker.Command.MessageSent =
+        JmsTracker.Command.MessageSent(
+          matchId,
+          sent,
+          replyTimeoutInMs,
+          attributes.checks,
+          attributes.postChecks,
+          session,
+          next,
+          requestName,
+          registeredAfterSend
+        )
+
+      // the send timestamp, also when the matchId is only known after the send
+      var sent = 0L
+
       new Around(
         before = () => {
           if (logger.underlying.isDebugEnabled) {
             logMessage(s"Message sent matchId=$matchId", message)
           }
 
+          sent = clock.nowMillis
           // [e]
           //
           // [e]
 
           if (matchId != null) {
-            tracker ! JmsTracker.Command
-              .MessageSent(matchId, clock.nowMillis, replyTimeoutInMs, attributes.checks, attributes.postChecks, session, next, requestName)
+            tracker ! messageSent(matchId, sent, registeredAfterSend = false)
           }
         },
         after = () =>
           if (matchId == null) {
             requestMatchId(message).flatMap(id => if (id != null) id.success else "Failed to get a matchId to track".failure) match {
               case Success(updatedMatchId) =>
-                tracker ! JmsTracker.Command
-                  .MessageSent(updatedMatchId, clock.nowMillis, replyTimeoutInMs, attributes.checks, attributes.postChecks, session, next, requestName)
+                tracker ! messageSent(updatedMatchId, sent, registeredAfterSend = true)
               case Failure(error) =>
-                val now = clock.nowMillis
-                statsEngine.logResponse(session.scenario, session.groups, requestName, now, now, KO, None, Some(error))
+                statsEngine.logResponse(session.scenario, session.groups, requestName, sent, clock.nowMillis, KO, None, Some(error))
                 next ! session.markAsFailed
             }
           }

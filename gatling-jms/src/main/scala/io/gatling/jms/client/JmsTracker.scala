@@ -49,7 +49,9 @@ object JmsTracker {
         postChecks: List[Expression[Session]],
         session: Session,
         next: Action,
-        requestName: String
+        requestName: String,
+        // the matchId was only known once the message was sent (e.g. JMSMessageID), so the reply may have come first
+        registeredAfterSend: Boolean
     ) extends Command
 
     final case class MessageReceived(
@@ -72,6 +74,11 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
 
   private val sentMessages = mutable.HashMap.empty[String, MessageSent]
   private val timedOutMessages = mutable.ArrayBuffer.empty[MessageSent]
+  // When the matchId is only known once the message was sent (e.g. JMSMessageID), MessageSent is only registered after the send, so a fast reply can come first.
+  // Keep unmatched replies for at least one scan period so they can be matched when such a MessageSent comes in. Only those look them up: a request registered
+  // before its send can't have been replied to yet, so an unmatched reply with its matchId is a late or duplicate reply to an earlier request with the same id.
+  private val unmatchedReplies = mutable.HashMap.empty[String, MessageReceived]
+  private val expiredUnmatchedReplies = mutable.ArrayBuffer.empty[String]
   private var periodicTimeoutScanTriggered = false
 
   private def triggerPeriodicTimeoutScan(): Unit =
@@ -97,17 +104,27 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
           Some(s"Duplicate matchId ${messageSent.matchId}: another request with the same id is already waiting for a reply")
         )
       } else {
-        sentMessages += messageSent.matchId -> messageSent
-        if (messageSent.replyTimeoutInMs > 0) {
-          triggerPeriodicTimeoutScan()
+        (if (messageSent.registeredAfterSend) unmatchedReplies.remove(messageSent.matchId) else None) match {
+          case Some(reply) =>
+            processMessage(messageSent, reply)
+          case _ =>
+            sentMessages += messageSent.matchId -> messageSent
+            if (messageSent.replyTimeoutInMs > 0) {
+              triggerPeriodicTimeoutScan()
+            }
         }
       }
       stay
 
     // message was received; publish stats and remove from the hashmap
     case reply: MessageReceived =>
-      // if key is missing, message was already acked and is a dup, or request timedout
-      sentMessages.remove(reply.matchId).foreach(processMessage(_, reply))
+      sentMessages.remove(reply.matchId) match {
+        case Some(messageSent) => processMessage(messageSent, reply)
+        case _                 =>
+          // either the reply came before its MessageSent, or the request already timed out, or the reply is a duplicate
+          unmatchedReplies += reply.matchId -> reply
+          triggerPeriodicTimeoutScan()
+      }
       stay
 
     case TimeoutScan =>
@@ -119,11 +136,19 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
         }
       }
 
-      for (MessageSent(matchId, sent, replyTimeoutInMs, _, _, session, next, requestName) <- timedOutMessages) {
+      for (MessageSent(matchId, sent, replyTimeoutInMs, _, _, session, next, requestName, _) <- timedOutMessages) {
         sentMessages.remove(matchId)
         executeNext(session.markAsFailed, sent, now, KO, next, requestName, Some(s"Reply timeout after $replyTimeoutInMs ms"))
       }
       timedOutMessages.clear()
+
+      unmatchedReplies.foreachEntry { (matchId, reply) =>
+        if (now - reply.received > replyTimeoutScanPeriod.toMillis) {
+          expiredUnmatchedReplies += matchId
+        }
+      }
+      expiredUnmatchedReplies.foreach(unmatchedReplies.remove)
+      expiredUnmatchedReplies.clear()
       stay
   }
 
@@ -157,7 +182,8 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
           (session, Some(Failure(s"Failed to process the reply: ${e.detailedMessage}")))
       }
 
-    val received = reply.received
+    // only defensive: when the reply came before MessageSent, sent was still taken before the send, so before the reply was received
+    val received = math.max(reply.received, sent)
     outcome match {
       case (newSession, Some(Failure(errorMessage))) => executeNext(newSession.markAsFailed, sent, received, KO, next, requestName, Some(errorMessage))
       case (newSession, _)                           => executeNext(newSession, sent, received, OK, next, requestName, None)
