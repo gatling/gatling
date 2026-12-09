@@ -26,6 +26,8 @@ import io.gatling.core.session.Session
 import io.gatling.jms._
 import io.gatling.jms.client.JmsTracker
 
+import jakarta.jms.MapMessage
+
 class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage with EmptySession {
   override val configuration: GatlingConfiguration = GatlingConfiguration.loadForTest()
 
@@ -116,5 +118,17 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     firstActor.expectMsgType[Session]() shouldBe emptySession
     statsEngine.messages should contain(MockStatsEngine.Message.Response(emptySession.scenario, Nil, "first", 15, 30, OK, None, None))
     statsEngine.messages.collect { case r: MockStatsEngine.Message.Response if r.requestName == "second" => r.status } shouldBe Seq(KO)
+  }
+
+  it should "process replies that are neither text nor bytes messages" in {
+    val statsEngine = new MockStatsEngine
+    val nextActor = mockActorRef[Session]("next")
+    val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
+
+    tracker ! JmsTracker.Command.MessageSent("1", 15, 0, Nil, Nil, emptySession, new ActorDelegatingAction("next", nextActor), "map")
+    tracker ! JmsTracker.Command.MessageReceived("1", 30, mock[MapMessage])
+
+    nextActor.expectMsgType[Session]() shouldBe emptySession
+    statsEngine.messages should contain(MockStatsEngine.Message.Response(emptySession.scenario, Nil, "map", 15, 30, OK, None, None))
   }
 }

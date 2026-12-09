@@ -18,9 +18,11 @@ package io.gatling.jms.client
 
 import scala.collection.mutable
 import scala.concurrent.duration._
+import scala.util.control.NonFatal
 
 import io.gatling.commons.stats.{ KO, OK, Status }
 import io.gatling.commons.util.Clock
+import io.gatling.commons.util.Throwables._
 import io.gatling.commons.validation.Failure
 import io.gatling.core.action.Action
 import io.gatling.core.actor.{ Actor, Behavior }
@@ -103,11 +105,9 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
       stay
 
     // message was received; publish stats and remove from the hashmap
-    case MessageReceived(matchId, received, message) =>
+    case reply: MessageReceived =>
       // if key is missing, message was already acked and is a dup, or request timedout
-      sentMessages.remove(matchId).foreach { case MessageSent(_, sent, _, checks, postChecks, session, next, requestName) =>
-        processMessage(session, sent, received, checks, postChecks, message, next, requestName)
-      }
+      sentMessages.remove(reply.matchId).foreach(processMessage(_, reply))
       stay
 
     case TimeoutScan =>
@@ -143,22 +143,24 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
   /**
    * Processes a matched message
    */
-  private def processMessage(
-      session: Session,
-      sent: Long,
-      received: Long,
-      checks: List[JmsCheck],
-      postChecks: List[Expression[Session]],
-      message: Message,
-      next: Action,
-      requestName: String
-  ): Unit = {
-    // run all the checks, advise the Gatling API that it is complete and move to next
-    val (checkedSession, checkError) = Check.applyChecks(CachingMessage(message), session, checks)
-    val (newSession, error) = Check.applyPostChecks(checkedSession, checkError, postChecks)
-    error match {
-      case Some(Failure(errorMessage)) => executeNext(newSession.markAsFailed, sent, received, KO, next, requestName, Some(errorMessage))
-      case _                           => executeNext(newSession, sent, received, OK, next, requestName, None)
+  private def processMessage(messageSent: MessageSent, reply: MessageReceived): Unit = {
+    import messageSent._
+    // the entry was already removed, so the virtual user would be lost if this threw
+    val outcome =
+      try {
+        // run all the checks, advise the Gatling API that it is complete and move to next
+        val (checkedSession, checkError) = Check.applyChecks(CachingMessage(reply.message), session, checks)
+        Check.applyPostChecks(checkedSession, checkError, postChecks)
+      } catch {
+        case NonFatal(e) =>
+          logger.error(s"Failed to process the reply to $requestName", e)
+          (session, Some(Failure(s"Failed to process the reply: ${e.detailedMessage}")))
+      }
+
+    val received = reply.received
+    outcome match {
+      case (newSession, Some(Failure(errorMessage))) => executeNext(newSession.markAsFailed, sent, received, KO, next, requestName, Some(errorMessage))
+      case (newSession, _)                           => executeNext(newSession, sent, received, OK, next, requestName, None)
     }
   }
 }

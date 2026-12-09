@@ -25,6 +25,8 @@ private[jms] object CachingMessage {
   def apply(message: Message): Message = message match {
     case tm: TextMessage  => new Text(tm)
     case bm: BytesMessage => new Bytes(bm)
+    // MapMessage, ObjectMessage, StreamMessage and plain Message: no body caching, checks that need a text or bytes body fail
+    case other => other
   }
   final class Text(message: TextMessage) extends TextMessage {
     lazy val text: String = message.getText
