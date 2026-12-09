@@ -111,7 +111,7 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
       } else {
         (if (messageSent.registeredAfterSend) unmatchedReplies.remove(messageSent.matchId) else None) match {
           case Some(reply) =>
-            processMessage(messageSent, reply)
+            processMessageOnEventLoop(messageSent, reply)
           case _ =>
             sentMessages += messageSent.matchId -> messageSent
             if (messageSent.replyTimeoutInMs > 0) {
@@ -124,7 +124,7 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
     // message was received; publish stats and remove from the hashmap
     case reply: MessageReceived =>
       sentMessages.remove(reply.matchId) match {
-        case Some(messageSent) => processMessage(messageSent, reply)
+        case Some(messageSent) => processMessageOnEventLoop(messageSent, reply)
         case _                 =>
           // either the reply came before its MessageSent, or the request already timed out, or the reply is a duplicate
           unmatchedReplies += reply.matchId -> reply
@@ -176,6 +176,20 @@ private final class JmsTracker private (actorName: String, statsEngine: StatsEng
   ): Unit = {
     statsEngine.logResponse(session.scenario, session.groups, requestName, sent, received, status, None, message)
     next ! session.logGroupRequestTimings(sent, received)
+  }
+
+  /**
+   * The tracker only matches replies with their requests: the checks, the potentially costly part, run on the virtual user's event loop, where it will move on
+   * anyway, so the replies to the requests of all the virtual users sharing this tracker aren't checked one at a time on the tracker's thread. The request was
+   * already removed from the in-flight ones, so it can't time out concurrently.
+   */
+  private def processMessageOnEventLoop(messageSent: MessageSent, reply: MessageReceived): Unit = {
+    val eventLoop = messageSent.session.eventLoop
+    if (eventLoop.inEventLoop) {
+      processMessage(messageSent, reply)
+    } else if (!eventLoop.isShutdown) {
+      eventLoop.execute(() => processMessage(messageSent, reply))
+    }
   }
 
   /**

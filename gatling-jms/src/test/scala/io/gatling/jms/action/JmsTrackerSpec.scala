@@ -26,6 +26,7 @@ import io.gatling.core.session.Session
 import io.gatling.jms._
 import io.gatling.jms.client.JmsTracker
 
+import io.netty.channel.DefaultEventLoop
 import jakarta.jms.MapMessage
 
 class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage with EmptySession {
@@ -351,4 +352,37 @@ class JmsTrackerSpec extends ActorSpec with CoreDsl with JmsDsl with MockMessage
     statsEngine.messages should contain(MockStatsEngine.Message.Response(emptySession.scenario, Nil, "map", 15, 30, OK, None, None))
   }
 
+  it should "check replies on the virtual user's event loop, not on the tracker's thread" in {
+    val eventLoop = new DefaultEventLoop()
+    try {
+      val eventLoopThread = eventLoop.submit[Thread](() => Thread.currentThread()).get()
+      @volatile var checkThread: Thread = null
+      val recordingCheck = simpleCheck { _ =>
+        checkThread = Thread.currentThread()
+        true
+      }
+      val session = Session("Scenario", 0, eventLoop)
+      val statsEngine = new MockStatsEngine
+      val nextActor = mockActorRef[Session]("next")
+      val tracker = actorSystem.actorOf(JmsTracker.actor("jms-tracker", statsEngine, clock, configuration))
+
+      tracker ! JmsTracker.Command.MessageSent(
+        "1",
+        15,
+        0,
+        List(recordingCheck),
+        Nil,
+        session,
+        new ActorDelegatingAction("next", nextActor),
+        "eventLoop",
+        registeredAfterSend = false
+      )
+      tracker ! JmsTracker.Command.MessageReceived("1", 30, textMessage("test"))
+
+      nextActor.expectMsgType[Session]() shouldBe session
+      checkThread shouldBe eventLoopThread
+    } finally {
+      eventLoop.shutdownGracefully()
+    }
+  }
 }
