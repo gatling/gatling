@@ -52,7 +52,6 @@ private[fetch] final case class RegularRawResource(rawUrl: String, referrerPolic
 private[fetch] final case class HtmlResources(rawResources: Seq[RawResource], base: Option[String])
 
 private[gatling] object HtmlParser extends StrictLogging {
-  private val AppletTagName = "applet"
   private val BaseTagName = "base"
   private val BgsoundTagName = "bgsound"
   private val BodyTagName = "body"
@@ -63,10 +62,7 @@ private[gatling] object HtmlParser extends StrictLogging {
   private val ObjectTagName = "object"
   private val StyleTagName = "style"
 
-  private val ArchiveAttribute = "archive"
   private val BackgroundAttribute = "background"
-  private val CodeAttribute = "code"
-  private val CodeBaseAttribute = "codebase"
   private val DataAttribute = "data"
   private val HrefAttribute = "href"
   private val ReferrerPolicyAttribute = "referrerpolicy"
@@ -124,17 +120,6 @@ class HtmlParser extends StrictLogging {
           rawResources ++= CssParser.extractStyleImportsUrls(text).map(CssRawResource(_, None))
 
       override def tag(tag: Tag): Unit = {
-        def codeBase(): Option[CharSequence] = Option(tag.getAttributeValue(CodeBaseAttribute))
-
-        def prependCodeBase(codeBase: CharSequence, url: String): String =
-          if (url.startsWith("http")) {
-            url
-          } else if (codeBase.charAt(codeBase.length()) != '/') {
-            s"$codeBase/$url"
-          } else {
-            s"$codeBase$url"
-          }
-
         def processTag(): Unit =
           tag.getType match {
             case TagType.START | TagType.SELF_CLOSING =>
@@ -162,24 +147,9 @@ class HtmlParser extends StrictLogging {
                 addResource(tag, SrcAttribute, RegularRawResource)
               } else if (tag.nameEquals(BodyTagName)) {
                 addResource(tag, BackgroundAttribute, RegularRawResource)
-              } else if (tag.nameEquals(AppletTagName)) {
-                val code = tag.getAttributeValue(CodeAttribute).toString
-                val archives = Option(tag.getAttributeValue(ArchiveAttribute)).map(_.toString.split(",").view.map(_.trim).to(Seq))
-
-                val appletResources = archives.getOrElse(code :: Nil).iterator
-                val appletResourcesUrls = codeBase() match {
-                  case Some(cb) => appletResources.map(prependCodeBase(cb, _))
-                  case _        => appletResources
-                }
-                rawResources ++= appletResourcesUrls.map(RegularRawResource(_, None))
               } else if (tag.nameEquals(ObjectTagName)) {
-                Option(tag.getAttributeValue(DataAttribute)).foreach { data =>
-                  val objectResourceUrl = codeBase() match {
-                    case Some(cb) => prependCodeBase(cb, data.toString)
-                    case _        => data.toString
-                  }
-                  rawResources += RegularRawResource(objectResourceUrl, None)
-                }
+                // like Chrome, resolved against the document, not the obsolete codebase attribute; applet is an unknown element there, so not fetched
+                addResource(tag, DataAttribute, RegularRawResource)
               } else {
                 Option(tag.getAttributeValue(StyleAttribute)).foreach { style =>
                   val styleUrls = CssParser.extractInlineStyleImageUrls(style).map(RegularRawResource(_, None))

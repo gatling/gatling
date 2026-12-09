@@ -139,4 +139,17 @@ class HtmlParserSpec extends AnyFlatSpecLike with Matchers {
       basic("http://a.test/embed.swf")
     )
   }
+
+  "parsing a page with an object and an applet" should "resolve the object data against the document, ignoring codebase, and not fetch applets, like Chrome" in {
+    embeddedResources(
+      "http://a.test/page",
+      """<object data="movie.swf" codebase="http://b.test/flash"></object>
+        |<applet code="Main.class" archive="lib.jar, app.jar" codebase="http://b.test/applets/"></applet>
+        |<applet></applet>
+        |<img src="http://a.test/after.png">""".stripMargin.toCharArray
+    ) shouldBe List(
+      basic("http://a.test/movie.swf"),
+      basic("http://a.test/after.png")
+    )
+  }
 }
