@@ -46,6 +46,9 @@ public final class HttpTx {
   ChannelState channelState;
   boolean closeConnection;
   WritableRequest pendingRequestExpectingContinue;
+  // set when the tx is written as part of an HTTP/2 batch, which is flushed once all its txs are
+  // written, consumed by the next write so retries are flushed
+  boolean deferFlush;
 
   HttpTx(
       Request request,

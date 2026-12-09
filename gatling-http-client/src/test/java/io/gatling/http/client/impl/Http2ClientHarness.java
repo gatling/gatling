@@ -145,15 +145,25 @@ final class Http2ClientHarness implements AutoCloseable {
 
   RecordingListener sendRequest(RequestBuilder requestBuilder) {
     RecordingListener listener = new RecordingListener();
-    Request request = requestBuilder.build();
-    client.write(
-        new HttpTx(
-            request,
-            listener,
-            RequestTimeout.requestTimeout(0, listener),
-            new ChannelPoolKey(1, RemoteKey.newKey(URI, null)),
-            null));
+    client.write(newTx(requestBuilder, listener));
     return listener;
+  }
+
+  /** Writes a request like DefaultHttpClient does for a batch, without flushing. */
+  HttpTx sendRequestInBatch() {
+    HttpTx tx = newTx(requestBuilder(HttpMethod.GET), new RecordingListener());
+    tx.deferFlush = true;
+    client.write(tx);
+    return tx;
+  }
+
+  private static HttpTx newTx(RequestBuilder requestBuilder, RecordingListener listener) {
+    return new HttpTx(
+        requestBuilder.build(),
+        listener,
+        RequestTimeout.requestTimeout(0, listener),
+        new ChannelPoolKey(1, RemoteKey.newKey(URI, null)),
+        null);
   }
 
   Http2Connection connection() {

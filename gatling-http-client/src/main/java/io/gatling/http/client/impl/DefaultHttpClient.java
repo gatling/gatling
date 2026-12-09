@@ -555,11 +555,14 @@ public final class DefaultHttpClient implements HttpClient {
       return;
     }
 
+    // flush once for the whole batch, instead of once per request: fewer TLS records and syscalls
     for (HttpTx tx : txs) {
       tx.requestTimeout.setChannel(channel);
       tx.listener.onProtocolAwareness(true);
+      tx.deferFlush = true;
       channel.write(tx);
     }
+    channel.flush();
   }
 
   private static boolean proxyHandlerSupportsUri(ProxyServer proxyServer, Uri uri) {

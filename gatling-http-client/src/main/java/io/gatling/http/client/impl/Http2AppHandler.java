@@ -124,6 +124,8 @@ public final class Http2AppHandler extends ChannelDuplexHandler {
   public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) {
     writeReached = true;
     HttpTx tx = (HttpTx) msg;
+    boolean flush = !tx.deferFlush;
+    tx.deferFlush = false;
 
     if (tx.requestTimeout.isDone()) {
       channelPool.offer(ctx.channel());
@@ -164,7 +166,7 @@ public final class Http2AppHandler extends ChannelDuplexHandler {
         tx.pendingRequestExpectingContinue = request;
         whenWrite = request.writeWithoutContent(ctx);
       } else {
-        whenWrite = request.write(ctx);
+        whenWrite = request.write(ctx, flush);
       }
 
       whenWrite.addListener(

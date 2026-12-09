@@ -40,13 +40,25 @@ public final class WritableRequest {
   }
 
   public ChannelFuture write(ChannelHandlerContext ctx) {
+    return write(ctx, true);
+  }
+
+  /**
+   * @param flush false when the caller flushes itself, e.g. once after writing a batch of requests
+   */
+  public ChannelFuture write(ChannelHandlerContext ctx, boolean flush) {
+    ChannelFuture last;
     if (content == null) {
-      return ctx.writeAndFlush(request);
+      last = ctx.write(request);
     } else {
       ctx.write(request);
       ctx.write(content);
-      return ctx.writeAndFlush(LastHttpContent.EMPTY_LAST_CONTENT);
+      last = ctx.write(LastHttpContent.EMPTY_LAST_CONTENT);
     }
+    if (flush) {
+      ctx.flush();
+    }
+    return last;
   }
 
   public ChannelFuture writeWithoutContent(ChannelHandlerContext ctx) {
