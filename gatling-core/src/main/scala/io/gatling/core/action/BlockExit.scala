@@ -65,28 +65,26 @@ private object BlockExit {
    *   the potential Interruption to process
    */
   private def exitAsapLoop(session: Session): Option[BlockExit] = {
-    @tailrec
-    @SuppressWarnings(Array("org.wartremover.warts.IsInstanceOf"))
-    def exitAsapLoopRec(leftToRightBlocks: List[Block], rightToLeftBlocks: List[Block]): Option[BlockExit] = leftToRightBlocks match {
-      case head :: tail =>
-        head match {
-          case ExitAsapLoopBlock(counterName, condition, exitAction) if !LoopBlock.continue(condition, session) =>
-            val exit = blockExit(session.blockStack, head, exitAction, session)
-            // block stack head is now the loop itself, we must exit it
-            Some(exit.copy(session = exit.session.exitLoop(counterName, rightToLeftBlocks)))
-
-          case _ => exitAsapLoopRec(tail, head :: rightToLeftBlocks)
+    // Loops are evaluated outside-in: recurse to the outer blocks before evaluating this one, instead of reversing the stack, as mustExit is on the hot path
+    // of every ExitableAction. The recursion depth is the blocks' nesting depth.
+    @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
+    def exitAsapLoopRec(blocks: List[Block]): Option[BlockExit] = blocks match {
+      case (head @ ExitAsapLoopBlock(counterName, condition, exitAction)) :: tail =>
+        val outerExit = exitAsapLoopRec(tail)
+        if (outerExit.isDefined) {
+          outerExit
+        } else if (!LoopBlock.continue(condition, session)) {
+          val exit = blockExit(session.blockStack, head, exitAction, session)
+          // block stack head is now the loop itself, we must exit it
+          Some(exit.copy(session = exit.session.exitLoop(counterName, tail)))
+        } else {
+          None
         }
-      case _ => None
+      case _ :: tail => exitAsapLoopRec(tail)
+      case _         => None
     }
 
-    // Scanning outside-in means reversing the stack, and mustExit is on the hot path of every
-    // ExitableAction. Only pay for the copy once we know there's an exitASAP loop to find.
-    if (session.blockStack.exists(_.isInstanceOf[ExitAsapLoopBlock])) {
-      exitAsapLoopRec(session.blockStack.reverse, Nil)
-    } else {
-      None
-    }
+    exitAsapLoopRec(session.blockStack)
   }
 
   /**

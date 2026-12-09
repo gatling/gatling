@@ -63,6 +63,14 @@ object Session {
   private[session] def sequenceName(counterName: String) = "sequence." + counterName
   private[session] def timesName(counterName: String) = "times." + counterName
 
+  /**
+   * The attribute names of a time based loop: an exitASAP loop evaluates its condition before every action it contains, so they're computed once per loop
+   */
+  private[core] final class TimeBasedLoopAttributes(counterName: String) {
+    val timestamp: String = timestampName(counterName)
+    val duration: String = durationName(counterName)
+  }
+
   def apply(
       scenario: String,
       userId: Long,
@@ -162,6 +170,10 @@ final case class Session(
 
   @SuppressWarnings(Array("org.wartremover.warts.PartialFunctionApply"))
   private[core] def loopDurationValue(counterName: String): Long = attributes(durationName(counterName)).asInstanceOf[Long]
+
+  @SuppressWarnings(Array("org.wartremover.warts.PartialFunctionApply"))
+  private[core] def isWithinLoopDuration(loop: Session.TimeBasedLoopAttributes, nowMillis: Long): Boolean =
+    nowMillis - attributes(loop.timestamp).asInstanceOf[Long] <= attributes(loop.duration).asInstanceOf[Long]
 
   @SuppressWarnings(Array("org.wartremover.warts.PartialFunctionApply"))
   private[core] def loopSequenceValue(counterName: String): IndexedSeq[Any] = attributes(sequenceName(counterName)).asInstanceOf[IndexedSeq[Any]]

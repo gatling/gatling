@@ -104,4 +104,42 @@ class BlockExitSpec extends AnyFlatSpecLike with Matchers with MockitoSugar with
 
     blockExit.exitAction shouldBe loopExitAction
   }
+
+  it should "exit the outermost of nested exitASAP loops whose conditions no longer hold, without evaluating the inner one" in {
+    val outerExitAction = mock[Action]
+    var innerEvaluated = false
+    val innerCondition: Expression[Boolean] = _ => {
+      innerEvaluated = true
+      FalseExpressionSuccess(emptySession)
+    }
+    val session = emptySession
+      .enterLoop("outer", FalseExpressionSuccess, outerExitAction, exitASAP = true)
+      .enterGroup("group", 0)
+      .enterLoop("inner", innerCondition, mock[Action], exitASAP = true)
+
+    val blockExit = BlockExit.mustExit(session).getOrElse(fail("expected the outer exitASAP loop to exit"))
+
+    blockExit.exitAction shouldBe outerExitAction
+    blockExit.groupsToClose shouldBe List(GroupBlock(List("group"), 0, 0, OK, forcedStatus = false))
+    blockExit.session.blockStack shouldBe empty
+    blockExit.session.contains("outer") shouldBe false
+    blockExit.session.contains("inner") shouldBe false
+    innerEvaluated shouldBe false
+  }
+
+  it should "exit only the inner exitASAP loop when the outer one's condition still holds" in {
+    val innerExitAction = mock[Action]
+    val outer = emptySession
+      .enterGroup("group", 0)
+      .enterLoop("outer", TrueExpressionSuccess, mock[Action], exitASAP = true)
+    val session = outer.enterLoop("inner", FalseExpressionSuccess, innerExitAction, exitASAP = true)
+
+    val blockExit = BlockExit.mustExit(session).getOrElse(fail("expected the inner exitASAP loop to exit"))
+
+    blockExit.exitAction shouldBe innerExitAction
+    blockExit.groupsToClose shouldBe empty
+    blockExit.session.blockStack shouldBe outer.blockStack
+    blockExit.session.contains("outer") shouldBe true
+    blockExit.session.contains("inner") shouldBe false
+  }
 }

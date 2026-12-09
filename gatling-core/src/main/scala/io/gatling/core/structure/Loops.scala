@@ -78,7 +78,10 @@ private[structure] trait Loops[B] extends Execs[B] {
       chains: Executable*
   ): B =
     clockBasedLoop(
-      clock => session => isWithinDuration(clock, session, counterName).success,
+      {
+        val withinDuration = isWithinDuration(counterName)
+        clock => session => if (withinDuration(clock, session)) Validation.TrueSuccess else Validation.FalseSuccess
+      },
       duration,
       Executable.toChainBuilder(chain, chains),
       counterName,
@@ -103,11 +106,20 @@ private[structure] trait Loops[B] extends Execs[B] {
     simpleLoop(condition, Executable.toChainBuilder(chain, chains), counterName, exitASAP = false, DoWhileType)
 
   // duration is resolved once when entering the loop and stored in the Session
-  private def isWithinDuration(clock: Clock, session: Session, counterName: String): Boolean =
-    clock.nowMillis - session.loopTimestampValue(counterName) <= session.loopDurationValue(counterName)
+  private def isWithinDuration(counterName: String): (Clock, Session) => Boolean = {
+    val loopAttributes = new Session.TimeBasedLoopAttributes(counterName)
+    (clock, session) => session.isWithinLoopDuration(loopAttributes, clock.nowMillis)
+  }
 
-  private def continueCondition(condition: Expression[Boolean], counterName: String): Clock => Expression[Boolean] =
-    clock => session => condition(session).map(_ && isWithinDuration(clock, session, counterName))
+  private def continueCondition(condition: Expression[Boolean], counterName: String): Clock => Expression[Boolean] = {
+    val withinDuration = isWithinDuration(counterName)
+    clock =>
+      session =>
+        condition(session) match {
+          case Success(true) => if (withinDuration(clock, session)) Validation.TrueSuccess else Validation.FalseSuccess
+          case other         => other
+        }
+  }
 
   // we need all those overloads because of Scala bug with implicit conversions inference
   def asLongAsDuring(condition: String, duration: Int)(chain: Executable, chains: Executable*): B =
