@@ -73,20 +73,19 @@ private[http] final class ResourceFetcher(
   private def inferPageResources(request: Request, response: Response, session: Session, throttled: Boolean): List[HttpRequest] = {
     val htmlDocumentUri = request.getUri
 
-    def inferredResourcesRequests(): List[HttpRequest] = {
+    def inferredResources(): List[ConcurrentResource] = {
       val inferred = new HtmlParser().getEmbeddedResources(htmlDocumentUri, response.body.chars)
-      val filtered = applyResourceFilters(inferred, httpProtocol.responsePart.htmlResourcesInferringFilters)
-      resourcesToRequests(filtered, session, httpCaches, httpProtocol, throttled, coreComponents.configuration)
+      applyResourceFilters(inferred, httpProtocol.responsePart.htmlResourcesInferringFilters)
     }
 
-    response.status match {
+    val resources = response.status match {
       case HttpResponseStatus.OK =>
         response.lastModifiedOrEtag(httpProtocol) match {
           case Some(lastModifiedOrEtag) =>
-            httpCaches.computeInferredResourcesIfAbsent(httpProtocol, htmlDocumentUri, lastModifiedOrEtag, () => inferredResourcesRequests())
+            httpCaches.computeInferredResourcesIfAbsent(httpProtocol, htmlDocumentUri, lastModifiedOrEtag, () => inferredResources())
           case _ =>
             // don't cache
-            inferredResourcesRequests()
+            inferredResources()
         }
 
       case HttpResponseStatus.NOT_MODIFIED =>
@@ -95,11 +94,13 @@ private[http] final class ResourceFetcher(
           case null =>
             logger.info(s"Got a 304 for $htmlDocumentUri but could not find a cache entry, probably because capacity is exceeded?!")
             Nil
-          case inferredPageResources => inferredPageResources.requests
+          case inferredPageResources => inferredPageResources.resources
         }
 
       case _ => Nil
     }
+
+    resourcesToRequests(resources, session, httpCaches, httpProtocol, throttled, coreComponents.configuration)
   }
 
   def cssFetched(
@@ -111,15 +112,14 @@ private[http] final class ResourceFetcher(
       session: Session,
       throttled: Boolean
   ): List[HttpRequest] = {
-    def parseCssResources(): List[HttpRequest] = {
+    def parseCssResources(): List[ConcurrentResource] = {
       val computer = CssParser.extractResources(_: Uri, content, referrerPolicy)
       val inferred = httpCaches.computeCssResourcesIfAbsent(uri, computer)
-      val filtered = ResourceFetcher.applyResourceFilters(inferred, httpProtocol.responsePart.htmlResourcesInferringFilters)
-      ResourceFetcher.resourcesToRequests(filtered, session, httpCaches, httpProtocol, throttled, coreComponents.configuration)
+      ResourceFetcher.applyResourceFilters(inferred, httpProtocol.responsePart.htmlResourcesInferringFilters)
     }
 
     // this css might contain some resources
-    responseStatus match {
+    val resources = responseStatus match {
       case HttpResponseStatus.OK =>
         maybeLastModifiedOrEtag match {
           case Some(lastModifiedOrEtag) =>
@@ -144,10 +144,12 @@ private[http] final class ResourceFetcher(
           case null =>
             logger.warn(s"Got a 304 for $uri but could not find cache entry. Cache max capacity reached?")
             Nil
-          case inferredPageResources => inferredPageResources.requests
+          case inferredPageResources => inferredPageResources.resources
         }
       case _ => Nil
     }
+
+    ResourceFetcher.resourcesToRequests(resources, session, httpCaches, httpProtocol, throttled, coreComponents.configuration)
   }
 
   private def buildExplicitResources(resources: List[HttpRequestDef], session: Session): List[HttpRequest] = resources.flatMap { resource =>
@@ -212,8 +214,16 @@ private[http] final class ResourceFetcher(
   def newResourceAggregatorForCachedPage(tx: HttpTx): Option[ResourceAggregator] = {
     val inferredResources =
       httpCaches.getCachedInferredResources(tx.request.requestConfig.httpProtocol, tx.request.clientRequest.getUri) match {
-        case null      => Nil
-        case resources => resources.requests
+        case null                  => Nil
+        case inferredPageResources =>
+          resourcesToRequests(
+            inferredPageResources.resources,
+            tx.session,
+            httpCaches,
+            tx.request.requestConfig.httpProtocol,
+            tx.request.requestConfig.throttled,
+            coreComponents.configuration
+          )
       }
     resourceAggregator(tx, inferredResources)
   }

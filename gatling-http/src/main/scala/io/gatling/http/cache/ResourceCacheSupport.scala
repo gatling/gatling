@@ -25,9 +25,9 @@ import io.gatling.core.util.cache.Cache
 import io.gatling.http.client.uri.Uri
 import io.gatling.http.fetch.ConcurrentResource
 import io.gatling.http.protocol.HttpProtocol
-import io.gatling.http.request.HttpRequest
 
-private[cache] final case class InferredPageResources(expire: String, requests: List[HttpRequest])
+// the resources, not the requests: those are built from the session of the virtual user who first fetched the page
+private[http] final case class InferredPageResources(expire: String, resources: List[ConcurrentResource])
 private[cache] final case class InferredResourcesCacheKey(protocol: HttpProtocol, uri: Uri)
 
 private[cache] trait ResourceCacheSupport {
@@ -54,8 +54,8 @@ private[cache] trait ResourceCacheSupport {
       httpProtocol: HttpProtocol,
       uri: Uri,
       lastModifiedOrEtag: String,
-      computeResources: () => List[HttpRequest]
-  ): List[HttpRequest] = {
+      computeResources: () => List[ConcurrentResource]
+  ): List[ConcurrentResource] = {
     val cacheKey = InferredResourcesCacheKey(httpProtocol, uri)
     Option(inferredResourcesCache.get(cacheKey)) match {
       case Some(InferredPageResources(`lastModifiedOrEtag`, inferredResources)) =>

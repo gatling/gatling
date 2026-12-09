@@ -241,6 +241,45 @@ class HttpIntegrationSpec extends HttpSpec with CoreDsl with HttpDsl {
     }
   }
 
+  it should "build cached inferred resources from the current session, not from the one that first fetched the page" in {
+    def respond(contentType: String, content: String, headers: (CharSequence, String)*): ChannelProcessor = {
+      val bytes = content.getBytes(StandardCharsets.UTF_8)
+      val response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK, Unpooled.wrappedBuffer(bytes))
+      response.headers.set(NettyHttpHeaderName.CONTENT_TYPE, contentType).set(NettyHttpHeaderName.CONTENT_LENGTH, bytes.length)
+      headers.foreach { case (name, value) => response.headers.set(name, value) }
+      ctx => ctx.channel.writeAndFlush(response)
+    }
+
+    val handler: Handler = {
+      // always 200 with the same ETag: the page's inferred resources are served from the cache the second time
+      case HttpRequest(HttpMethod.GET, "/page") =>
+        respond(
+          "text/html",
+          """<html><body><img src="/img.png"></body></html>""",
+          NettyHttpHeaderName.ETAG -> "\"p1\"",
+          NettyHttpHeaderName.CACHE_CONTROL -> "no-cache"
+        )
+      case HttpRequest(HttpMethod.GET, "/img.png") =>
+        respond("image/png", "", NettyHttpHeaderName.CACHE_CONTROL -> "no-store")
+    }
+
+    runWithHttpServer(handler) { implicit httpServer =>
+      val session = runScenario(
+        scenario("Inferred resources from the cache")
+          .exec(addCookie(Cookie("user", "first")))
+          .exec(http("page").get("/page"))
+          .exec(flushCookieJar)
+          .exec(addCookie(Cookie("user", "second")))
+          .exec(http("page again").get("/page")),
+        protocolCustomizer = _.inferHtmlResources()
+      )
+
+      session.isFailed shouldBe false
+
+      httpServer.requests.asScala.filter(_.uri == "/img.png").map(_.headers.get(NettyHttpHeaderName.COOKIE)).toList shouldBe List("user=first", "user=second")
+    }
+  }
+
   "HTTP cache" should "only send the validators of each hop's own stored response when following redirects, like Chrome" in {
     val aRequests = new java.util.concurrent.atomic.AtomicInteger
 
