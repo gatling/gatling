@@ -23,6 +23,7 @@ import io.gatling.http.client.uri.Uri;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.http2.DefaultHttp2Connection;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ChannelPoolTest {
@@ -43,6 +44,15 @@ class ChannelPoolTest {
     EmbeddedChannel channel = new EmbeddedChannel();
     ChannelPool.registerPoolKey(channel, KEY);
     ChannelPool.registerHttp2Connection(channel, new DefaultHttp2Connection(false));
+    return channel;
+  }
+
+  private static EmbeddedChannel busyHttp2Channel() throws Exception {
+    DefaultHttp2Connection connection = new DefaultHttp2Connection(false);
+    connection.local().createStream(1, false);
+    EmbeddedChannel channel = new EmbeddedChannel();
+    ChannelPool.registerPoolKey(channel, KEY);
+    ChannelPool.registerHttp2Connection(channel, connection);
     return channel;
   }
 
@@ -74,5 +84,29 @@ class ChannelPoolTest {
     assertSame(active, pool.poll(KEY), "HTTP/2 channels must remain in the pool");
 
     active.finishAndReleaseAll();
+  }
+
+  @Test
+  void shouldCloseIdleChannelsWhateverTheirPositionInThePool() throws Exception {
+    ChannelPool pool = new ChannelPool();
+    // HTTP/2 channels with an active stream are never idle, whatever their last touch
+    EmbeddedChannel busy1 = busyHttp2Channel();
+    EmbeddedChannel busy2 = busyHttp2Channel();
+    EmbeddedChannel idle1 = http1Channel();
+    EmbeddedChannel idle2 = http1Channel();
+    // with an ArrayDeque, removing the 3rd of 4 elements while iterating used to throw
+    for (EmbeddedChannel channel : List.of(busy1, busy2, idle1, idle2)) {
+      pool.offer(channel);
+    }
+
+    pool.closeIdleChannels(0);
+
+    assertFalse(idle1.isOpen());
+    assertFalse(idle2.isOpen());
+    assertTrue(busy1.isOpen());
+    assertTrue(busy2.isOpen());
+
+    busy1.finishAndReleaseAll();
+    busy2.finishAndReleaseAll();
   }
 }

@@ -170,13 +170,15 @@ public final class ChannelPool {
     long now = System.nanoTime();
     for (Map.Entry<Long, Map<RemoteKey, Queue<Channel>>> clientEntry : channels.entrySet()) {
       for (Map.Entry<RemoteKey, Queue<Channel>> entry : clientEntry.getValue().entrySet()) {
-        Queue<Channel> deque = entry.getValue();
-        for (Channel channel : deque) {
+        // remove through the iterator: removing from the deque while iterating over it can throw a
+        // ConcurrentModificationException
+        for (Iterator<Channel> it = entry.getValue().iterator(); it.hasNext(); ) {
+          Channel channel = it.next();
           boolean http2 = isHttp2(channel);
           if (isLastTouchTooOld(channel, now, idleTimeoutNanos)
               && (!http2 || getHttp2Connection(channel).numActiveStreams() == 0)) {
             channel.close();
-            deque.remove(channel);
+            it.remove();
             if (http2) {
               coalescingChannelPool.deleteIdleEntry(clientEntry.getKey(), channel);
             }
