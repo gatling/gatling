@@ -21,9 +21,7 @@ import io.gatling.core.session.Session
 import io.gatling.http.action.sse.SseInboundMessage
 import io.gatling.http.check.sse.SseMessageCheckSequence
 
-import com.typesafe.scalalogging.StrictLogging
-
-final class SseIdleState(fsm: SseFsm, session: Session) extends SseState(fsm) with StrictLogging {
+final class SseIdleState(fsm: SseFsm, session: Session) extends SseState(fsm) {
   import fsm._
 
   override def onSetCheck(actionName: String, checkSequences: List[SseMessageCheckSequence], session: Session, next: Action): NextSseState = {

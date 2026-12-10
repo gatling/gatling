@@ -20,9 +20,7 @@ import io.gatling.commons.stats.{ KO, OK }
 import io.gatling.core.action.Action
 import io.gatling.core.session.Session
 
-import com.typesafe.scalalogging.StrictLogging
-
-final class WsClosingState(fsm: WsFsm, actionName: String, session: Session, next: Action, closeStart: Long) extends WsState(fsm) with StrictLogging {
+final class WsClosingState(fsm: WsFsm, actionName: String, session: Session, next: Action, closeStart: Long) extends WsState(fsm) {
   override def onTimeout(): NextWsState = {
     logger.debug("WebSocket timed out while waiting for close ack")
     val newSession =

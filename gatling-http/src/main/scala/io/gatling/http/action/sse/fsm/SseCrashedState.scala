@@ -20,9 +20,7 @@ import io.gatling.core.action.Action
 import io.gatling.core.session.Session
 import io.gatling.http.check.sse.SseMessageCheckSequence
 
-import com.typesafe.scalalogging.StrictLogging
-
-final class SseCrashedState(fsm: SseFsm, errorMessage: String) extends SseState(null) with StrictLogging {
+final class SseCrashedState(fsm: SseFsm, errorMessage: String) extends SseState(null) {
   override def onClientCloseRequest(actionName: String, session: Session, next: Action): NextSseState = {
     fsm.statsEngine.logRequestCrash(
       session.scenario,

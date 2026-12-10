@@ -21,8 +21,9 @@ import io.gatling.commons.util.Throwables._
 import io.gatling.core.action.Action
 import io.gatling.core.session.Session
 import io.gatling.http.check.sse._
+import io.gatling.http.util.ClassLoggers
 
-import com.typesafe.scalalogging.StrictLogging
+import com.typesafe.scalalogging.Logger
 
 object NextSseState {
   val DoNothing: () => Unit = () => {}
@@ -31,8 +32,12 @@ object NextSseState {
 @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
 final case class NextSseState(state: SseState, afterStateUpdate: () => Unit = NextSseState.DoNothing)
 
-abstract class SseState(fsm: SseFsm) extends StrictLogging {
-  private val stateName = getClass.getSimpleName
+abstract class SseState(fsm: SseFsm) {
+  // a state is created on every transition: share the logger of its class instead of creating one per instance
+  protected def logger: Logger = ClassLoggers.get(getClass)
+
+  // only used in error messages
+  private def stateName: String = getClass.getSimpleName
 
   def onSseStreamConnected(cookies: List[SseResponseCookies], timestamp: Long): NextSseState =
     onIllegalState(s"Can't call onSseStreamConnected in $stateName state", timestamp)

@@ -59,8 +59,7 @@ object WsConnectingState extends StrictLogging {
 }
 
 final case class WsConnectingState(fsm: WsFsm, session: Session, next: Either[Action, SendFrame], connectStart: Long, remainingReconnects: Int)
-    extends WsState(fsm)
-    with StrictLogging {
+    extends WsState(fsm) {
   import fsm._
 
   override def onWebSocketConnected(webSocket: WebSocket, cookies: List[Cookie], connectEnd: Long): NextWsState = {

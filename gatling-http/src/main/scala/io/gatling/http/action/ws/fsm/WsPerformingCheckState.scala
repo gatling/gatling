@@ -26,8 +26,6 @@ import io.gatling.http.action.ws.WsInboundMessage
 import io.gatling.http.check.ws.{ WsFrameCheck, WsFrameCheckSequence }
 import io.gatling.http.client.WebSocket
 
-import com.typesafe.scalalogging.StrictLogging
-
 final case class WsPerformingCheckState(
     fsm: WsFsm,
     webSocket: WebSocket,
@@ -40,8 +38,7 @@ final case class WsPerformingCheckState(
     next: Either[Action, SendFrame],
     actionName: String,
     requestMessage: Option[String]
-) extends WsState(fsm)
-    with StrictLogging {
+) extends WsState(fsm) {
   import fsm._
 
   override def onTimeout(): NextWsState = {

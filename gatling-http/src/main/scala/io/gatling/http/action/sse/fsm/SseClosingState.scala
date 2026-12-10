@@ -20,9 +20,7 @@ import io.gatling.commons.stats.{ KO, OK }
 import io.gatling.core.action.Action
 import io.gatling.core.session.Session
 
-import com.typesafe.scalalogging.StrictLogging
-
-final class SseClosingState(fsm: SseFsm, actionName: String, session: Session, next: Action, timestamp: Long) extends SseState(fsm) with StrictLogging {
+final class SseClosingState(fsm: SseFsm, actionName: String, session: Session, next: Action, timestamp: Long) extends SseState(fsm) {
   import fsm._
 
   override def onSseStreamClosed(closeEnd: Long): NextSseState = {

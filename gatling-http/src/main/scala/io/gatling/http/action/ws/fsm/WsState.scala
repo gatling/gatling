@@ -22,8 +22,9 @@ import io.gatling.core.action.Action
 import io.gatling.core.session.Session
 import io.gatling.http.check.ws._
 import io.gatling.http.client.WebSocket
+import io.gatling.http.util.ClassLoggers
 
-import com.typesafe.scalalogging.StrictLogging
+import com.typesafe.scalalogging.Logger
 import io.netty.handler.codec.http.cookie.Cookie
 import io.netty.handler.codec.http.websocketx.{ TextWebSocketFrame, WebSocketCloseStatus }
 
@@ -34,8 +35,12 @@ object NextWsState {
 @SuppressWarnings(Array("org.wartremover.warts.DefaultArguments"))
 final case class NextWsState(state: WsState, afterStateUpdate: () => Unit = NextWsState.DoNothing)
 
-abstract class WsState(fsm: WsFsm) extends StrictLogging {
-  protected val stateName: String = getClass.getSimpleName
+abstract class WsState(fsm: WsFsm) {
+  // a state is created on every transition: share the logger of its class instead of creating one per instance
+  protected def logger: Logger = ClassLoggers.get(getClass)
+
+  // only used in logs and error messages
+  protected def stateName: String = getClass.getSimpleName
 
   protected def remainingReconnects: Int
 

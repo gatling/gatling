@@ -24,8 +24,6 @@ import io.gatling.core.session.Session
 import io.gatling.http.action.sse.SseInboundMessage
 import io.gatling.http.check.sse.{ SseMessageCheck, SseMessageCheckSequence }
 
-import com.typesafe.scalalogging.StrictLogging
-
 final case class SsePerformingCheckState(
     fsm: SseFsm,
     currentCheck: SseMessageCheck,
@@ -34,8 +32,7 @@ final case class SsePerformingCheckState(
     remainingCheckSequences: List[SseMessageCheckSequence],
     session: Session,
     next: Action
-) extends SseState(fsm)
-    with StrictLogging {
+) extends SseState(fsm) {
   import fsm._
 
   override def onTimeout(): NextSseState = {

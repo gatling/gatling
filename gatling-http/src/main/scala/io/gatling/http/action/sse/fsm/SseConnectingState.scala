@@ -23,7 +23,6 @@ import io.gatling.core.session.Session
 import io.gatling.http.check.sse.SseMessageCheckSequence
 import io.gatling.http.cookie.CookieSupport
 
-import com.typesafe.scalalogging.StrictLogging
 import io.netty.handler.codec.http.HttpResponseStatus
 
 object SseConnectingState {
@@ -35,7 +34,7 @@ object SseConnectingState {
   }
 }
 
-final class SseConnectingState(fsm: SseFsm, session: Session, next: Action, connectStart: Long) extends SseState(fsm) with StrictLogging {
+final class SseConnectingState(fsm: SseFsm, session: Session, next: Action, connectStart: Long) extends SseState(fsm) {
   import fsm._
 
   override def onSseStreamConnected(cookies: List[SseResponseCookies], connectEnd: Long): NextSseState = {
