@@ -23,6 +23,7 @@ import scala.util.control.NonFatal
 
 import io.gatling.commons.util.{ Clock, Hex }
 import io.gatling.commons.util.Throwables._
+import io.gatling.core.check.ChecksumAlgorithm
 import io.gatling.http.client.{ HttpListener, Request }
 import io.gatling.http.engine.response.ResponseProcessor
 import io.gatling.http.engine.tx.HttpTx
@@ -185,7 +186,7 @@ final class GatlingHttpListener(tx: HttpTx, clock: Clock, responseProcessor: Res
         // ensure response doesn't end before starting
         requestEndTimestamp = max(requestEndTimestamp, requestStartTimestamp)
 
-        val checksums = digests.view.mapValues(md => Hex.toHexString(md.digest)).to(Map)
+        val checksums = if (digests.isEmpty) Map.empty[ChecksumAlgorithm, String] else digests.view.mapValues(md => Hex.toHexString(md.digest)).to(Map)
 
         val chunksOrderedByArrival = chunks.reverse
         val body = ResponseBody(bodyLength, chunksOrderedByArrival, resolveCharset(headers, defaultCharset))
