@@ -19,6 +19,8 @@ package io.gatling.core.body
 import java.io.InputStream
 import java.nio.charset.Charset
 
+import scala.collection.immutable.ArraySeq
+
 import io.gatling.commons.util.CompositeByteArrayInputStream
 import io.gatling.commons.validation._
 import io.gatling.core.session._
@@ -61,7 +63,14 @@ object ElBody {
   private[body] def toParts(string: String, charset: Charset): List[ElBody.Part] =
     ElCompiler.parse(string).map {
       case StaticPart(string) => Part.Static(new StringWithCachedBytes(string, charset))
-      case part               => Part.Dynamic(part.map(_.toString), charset)
+      case part               =>
+        // the most common case: the part is already a String, no need for a new Success
+        val string: Expression[String] = part(_) match {
+          case success @ Success(_: String) => success.asInstanceOf[Validation[String]]
+          case Success(value)               => Success(value.toString)
+          case failure: Failure             => failure
+        }
+        Part.Dynamic(string, charset)
     }
 
   def apply(string: String, charset: Charset): BodyWithStringExpression =
@@ -69,36 +78,53 @@ object ElBody {
 }
 
 final case class ElBody(partsE: Expression[List[ElBody.Part]]) extends BodyWithStringExpression {
+  // plain loops instead of folding Validations: no Success nor closure per part
   override def apply(session: Session): Validation[String] =
-    for {
-      parts <- partsE(session)
-      stringBuilder <- parts.foldLeft(StringBuilderPool.DEFAULT.get().success) { (sbV, elPart) =>
-        elPart match {
-          case ElBody.Part.Static(stringWithCachedBytes) => sbV.map(_.append(stringWithCachedBytes.string))
-          case ElBody.Part.Dynamic(stringE, _)           =>
-            for {
-              sb <- sbV
-              string <- stringE(session)
-            } yield sb.append(string)
+    partsE(session) match {
+      case Success(parts) =>
+        val sb = StringBuilderPool.DEFAULT.get()
+        var remaining = parts
+        var failure: Failure = null
+        while (remaining.nonEmpty && failure == null) {
+          remaining.head match {
+            case ElBody.Part.Static(stringWithCachedBytes) => sb.append(stringWithCachedBytes.string)
+            case ElBody.Part.Dynamic(stringE, _)           =>
+              stringE(session) match {
+                case Success(string) => sb.append(string)
+                case f: Failure      => failure = f
+              }
+          }
+          remaining = remaining.tail
         }
-      }
-    } yield stringBuilder.toString
+        if (failure == null) Success(sb.toString) else failure
+
+      case failure: Failure => failure
+    }
 
   def asStringWithCachedBytes: Expression[Seq[StringWithCachedBytes]] =
     session =>
-      for {
-        parts <- partsE(session)
-        reversedBytes <- parts.foldLeft(List.empty[StringWithCachedBytes].success) { (accV, elPart) =>
-          elPart match {
-            case ElBody.Part.Static(stringWithCachedBytes) => accV.map(stringWithCachedBytes :: _)
-            case ElBody.Part.Dynamic(stringE, charset)     =>
-              for {
-                acc <- accV
-                string <- stringE(session)
-              } yield new StringWithCachedBytes(string, charset) :: acc
+      partsE(session) match {
+        case Success(parts) =>
+          val chunks = new Array[StringWithCachedBytes](parts.size)
+          var i = 0
+          var remaining = parts
+          var failure: Failure = null
+          while (remaining.nonEmpty && failure == null) {
+            remaining.head match {
+              case ElBody.Part.Static(stringWithCachedBytes) => chunks(i) = stringWithCachedBytes
+              case ElBody.Part.Dynamic(stringE, charset)     =>
+                stringE(session) match {
+                  case Success(string) => chunks(i) = new StringWithCachedBytes(string, charset)
+                  case f: Failure      => failure = f
+                }
+            }
+            i += 1
+            remaining = remaining.tail
           }
-        }
-      } yield reversedBytes.reverse
+          if (failure == null) Success(ArraySeq.unsafeWrapArray(chunks)) else failure
+
+        case failure: Failure => failure
+      }
 
   def asStream: Expression[InputStream] =
     asStringWithCachedBytes.map(stringWithCachedBytes => new CompositeByteArrayInputStream(stringWithCachedBytes.map(_.bytes)))

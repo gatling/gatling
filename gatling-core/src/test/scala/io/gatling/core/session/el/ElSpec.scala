@@ -454,6 +454,39 @@ class ElSpec extends AnyFlatSpecLike with Matchers with ValidationValues with Em
     expression(session).succeeded shouldBe "fux"
   }
 
+  "Null attribute values" should "make an expression that's a single attribute fail, whatever its type" in {
+    val session = newSession(Map("foo" -> null))
+    "#{foo}".el[String].apply(session).failed shouldBe "Attribute foo's value is null"
+    "#{foo}".el[Any].apply(session).failed shouldBe "Attribute foo's value is null"
+    "#{foo}".el[Int].apply(session).failed shouldBe "Attribute foo's value is null"
+  }
+
+  it should "make an expression with several parts fail" in {
+    val session = newSession(Map("foo" -> null, "bar" -> "BAR"))
+    "#{bar}-#{foo}".el[String].apply(session).failed shouldBe "Attribute foo's value is null"
+  }
+
+  "An expression that's a single attribute" should "return the attribute itself when it already has the expected type" in {
+    val value = new String("BAR")
+    val list = List(1, 2)
+    val session = newSession(Map("bar" -> value, "list" -> list))
+    "#{bar}".el[String].apply(session).succeeded should be theSameInstanceAs value
+    "#{bar}".el[Any].apply(session).succeeded.asInstanceOf[AnyRef] should be theSameInstanceAs value
+    "#{list}".el[Any].apply(session).succeeded.asInstanceOf[AnyRef] should be theSameInstanceAs list
+  }
+
+  it should "convert the attribute when it doesn't have the expected type" in {
+    val session = newSession(Map("bar" -> 42, "baz" -> "43"))
+    "#{bar}".el[String].apply(session).succeeded shouldBe "42"
+    "#{baz}".el[Int].apply(session).succeeded shouldBe 43
+  }
+
+  "An expression with several parts" should "report the first failing part and convert the result to the expected type" in {
+    val session = newSession(Map("bar" -> 4))
+    "#{bar}#{missing1}#{missing2}".el[String].apply(session).failed shouldBe ElMessages.undefinedSessionAttribute("missing1").message
+    "#{bar}2".el[Int].apply(session).succeeded shouldBe 42
+  }
+
   "multiple level access" should "return an element of a sub-list" in {
     val lst = List(List(1, 2), List(3, 4))
     val session = newSession(Map("lst" -> lst))

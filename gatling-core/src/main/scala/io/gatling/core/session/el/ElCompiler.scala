@@ -58,8 +58,23 @@ final case class StaticPart(string: String) extends ElPart[String] {
   def apply(session: Session): Validation[String] = string.success
 }
 
+private object AttributePart {
+  // so that an undefined attribute can be told from one whose value is null without allocating an Option
+  private val Undefined = new AnyRef
+}
+
 final case class AttributePart(name: String) extends ElPart[Any] {
-  def apply(session: Session): Validation[Any] = session(name).validate[Any]
+  // on the hot path of every dynamic EL String: same as session(name).validate[Any], without allocating a SessionAttribute and an Option
+  def apply(session: Session): Validation[Any] = {
+    val value = session.attributes.getOrElse(name, AttributePart.Undefined)
+    if (value.asInstanceOf[AnyRef] eq AttributePart.Undefined) {
+      ElMessages.undefinedSessionAttribute(name)
+    } else if (value == null) {
+      TypeHelper.validate[Any](name, value)
+    } else {
+      Success(value)
+    }
+  }
 }
 
 final case class SizePart(seqPart: ElPart[Any], name: String) extends ElPart[Int] {
@@ -439,22 +454,49 @@ object ElCompiler extends StrictLogging {
           _ => stringV
         }
 
-      case dynamicPart :: Nil => dynamicPart(_).flatMap(TypeHelper.validate[T])
+      case dynamicPart :: Nil =>
+        val runtimeClass = implicitly[ClassTag[T]].runtimeClass
+        // built once, and not on every evaluation
+        val validate: Any => Validation[T] = TypeHelper.validate[T](_)
+        if (runtimeClass == classOf[Any] || runtimeClass == classOf[Object]) {
+          // no conversion: only null values have to be turned into failures
+          session =>
+            dynamicPart(session) match {
+              case success @ Success(value) => if (value == null) validate(value) else success.asInstanceOf[Validation[T]]
+              case failure: Failure         => failure
+            }
+        } else if (runtimeClass == classOf[String]) {
+          // the most common case: the attribute is already a String, no need for a new Success
+          session =>
+            dynamicPart(session) match {
+              case success @ Success(_: String) => success.asInstanceOf[Validation[T]]
+              case Success(value)               => validate(value)
+              case failure: Failure             => failure
+            }
+        } else {
+          dynamicPart(_).flatMap(validate)
+        }
 
       case parts =>
-        (session: Session) =>
-          parts
-            .foldLeft(StringBuilderPool.DEFAULT.get().success) { (sb, part) =>
-              part match {
-                case StaticPart(s) => sb.map(_.append(s))
-                case _             =>
-                  for {
-                    sb <- sb
-                    part <- part(session)
-                  } yield sb.append(part)
-              }
+        val partsArray = parts.toArray
+        (session: Session) => {
+          // plain loop instead of folding Validations: no Success nor closure per part
+          val sb = StringBuilderPool.DEFAULT.get()
+          var failure: Failure = null
+          var i = 0
+          while (i < partsArray.length && failure == null) {
+            partsArray(i) match {
+              case StaticPart(s) => sb.append(s)
+              case part          =>
+                part(session) match {
+                  case Success(value) => sb.append(value)
+                  case f: Failure     => failure = f
+                }
             }
-            .flatMap(value => TypeHelper.validate[T](value.toString))
+            i += 1
+          }
+          if (failure == null) TypeHelper.validate[T](sb.toString) else failure
+        }
     }
 }
 
