@@ -28,7 +28,7 @@ import io.gatling.core.session.el.ElMessages
 import io.gatling.core.stats.message.ResponseTimings
 import io.gatling.core.util.NameGen
 
-import com.typesafe.scalalogging.LazyLogging
+import com.typesafe.scalalogging.Logger
 import io.netty.channel.EventLoop
 
 private[gatling] object SessionPrivateAttributes {
@@ -54,6 +54,9 @@ final case class SessionAttribute(session: Session, key: String) {
 }
 
 object Session {
+  // here and not in the Session instances, that are copied on every update
+  private val logger: Logger = Logger(classOf[Session])
+
   val MarkAsFailedUpdate: Session => Session = _.markAsFailed
   val Identity: Session => Session = identity
   val NothingOnExit: Session => Unit = _ => ()
@@ -123,7 +126,7 @@ final case class Session(
     blockStack: List[Block],
     onExit: Session => Unit,
     eventLoop: EventLoop
-) extends LazyLogging {
+) {
   import Session._
 
   def apply(name: String): SessionAttribute = SessionAttribute(this, name)
