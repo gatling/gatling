@@ -17,6 +17,7 @@
 package io.gatling.core.json
 
 import scala.annotation.tailrec
+import scala.util.hashing.MurmurHash3
 
 import io.gatling.core.check.PreparedSubset
 
@@ -70,11 +71,15 @@ object JsonSubset {
         acc.updated(key, acc.get(key).fold(node)(_.merge(node)))
       }
 
-    @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
-    def leafCount: Int =
+    // read for every parsed document, and for every container whose elements are all needed: computed once, nodes being immutable
+    val leafCount: Int =
       if (leaf) 1
       else if (allElements.isDefined) 1 + fields.values.map(_.leafCount).sum
       else fields.values.map(_.leafCount).sum + indexes.values.map(_.leafCount).sum
+
+    // a subset is part of the partial JSON Preparers, that are the keys of the cache of prepared values looked up by every check:
+    // computed once instead of hashing the whole tree on every lookup
+    override val hashCode: Int = MurmurHash3.productHash(this)
 
     val maxIndex: Int = if (indexes.isEmpty) -1 else indexes.keys.max
 
