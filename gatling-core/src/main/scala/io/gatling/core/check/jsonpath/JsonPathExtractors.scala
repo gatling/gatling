@@ -26,7 +26,8 @@ object JsonPathExtractors {
       name,
       path,
       occurrence,
-      jsonPaths.extractAll(_, path).map(_.slice(occurrence, occurrence + 1).nextOption())
+      // drop and not slice, that allocates an Iterator even for the first occurrence
+      jsonPaths.extractAll(_, path).map(_.drop(occurrence).nextOption())
     )
 
   def findAll[X: JsonFilter](name: String, path: String, jsonPaths: JsonPaths): FindAllCriterionExtractor[JsonNode, String, X] =
