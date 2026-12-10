@@ -25,9 +25,19 @@ import io.gatling.http.response.Response
 
 trait HttpStatusCheckType
 
+private object HttpStatusExtractor extends (Response => Validation[Option[Int]]) {
+  // the status is checked for every response: don't box it and wrap it into an Option and a Validation every time
+  private val KnownStatuses: Array[Validation[Option[Int]]] = Array.tabulate(600)(Some(_).success)
+
+  override def apply(response: Response): Validation[Option[Int]] = {
+    val code = response.status.code
+    if (code >= 0 && code < KnownStatuses.length) KnownStatuses(code) else Some(code).success
+  }
+}
+
 object HttpStatusCheckBuilder
     extends CheckBuilder.Find.Default[HttpStatusCheckType, Response, Int](
-      extractor = new FindExtractor[Response, Int]("status", response => Some(response.status.code).success).expressionSuccess,
+      extractor = new FindExtractor[Response, Int]("status", HttpStatusExtractor).expressionSuccess,
       logActualValueInError = true
     )
 
