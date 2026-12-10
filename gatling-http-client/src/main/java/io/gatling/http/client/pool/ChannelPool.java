@@ -18,10 +18,12 @@ package io.gatling.http.client.pool;
 
 import static io.gatling.http.client.util.Assertions.assertNotNull;
 
-import io.gatling.http.client.impl.DefaultHttpClient;
 import io.netty.channel.Channel;
 import io.netty.handler.codec.http2.Http2Connection;
+import io.netty.util.Attribute;
 import io.netty.util.AttributeKey;
+import io.netty.util.collection.LongObjectHashMap;
+import io.netty.util.collection.LongObjectMap;
 import java.net.InetSocketAddress;
 import java.util.*;
 import org.slf4j.Logger;
@@ -31,71 +33,74 @@ public final class ChannelPool {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(ChannelPool.class);
 
-  private static final AttributeKey<ChannelPoolKey> CHANNEL_POOL_KEY =
-      AttributeKey.valueOf("poolKey");
-  private static final AttributeKey<Long> CHANNEL_TOUCH_TIMESTAMP =
-      AttributeKey.valueOf("idleTimestamp");
-  private static final AttributeKey<Http2Connection> CHANNEL_HTTP2_CONNEXION =
-      AttributeKey.valueOf("http2Connection");
-  private static final AttributeKey<Boolean> HTTP2_POOLED = AttributeKey.valueOf("http2Pooled");
-  private static final AttributeKey<Boolean> CHANNEL_GOAWAY = AttributeKey.valueOf("goAway");
+  // what the pool knows about a channel: a single attribute, as the pool is on the hot path of
+  // every
+  // request and attributes lookups aren't free. Only accessed from the channel's event loop.
+  private static final class ChannelState {
+    private ChannelPoolKey key;
+    private long touchNanos;
+    // null for HTTP/1 channels
+    private Http2Connection http2Connection;
+    private boolean http2Pooled;
+    private boolean goAway;
+  }
+
+  private static final AttributeKey<ChannelState> CHANNEL_STATE = AttributeKey.valueOf("poolState");
 
   static final int INITIAL_CLIENT_MAP_SIZE = 1000;
   static final int INITIAL_KEY_PER_CLIENT_MAP_SIZE = 2;
   static final int INITIAL_CHANNEL_QUEUE_SIZE = 2;
 
-  private final Map<Long, Map<RemoteKey, Queue<Channel>>> channels =
-      new HashMap<>(INITIAL_CLIENT_MAP_SIZE);
+  // keyed with the primitive clientId, so looking up a client's channels doesn't box it
+  private final LongObjectMap<Map<RemoteKey, Queue<Channel>>> channels =
+      new LongObjectHashMap<>(INITIAL_CLIENT_MAP_SIZE);
   private final CoalescingChannelPool coalescingChannelPool = new CoalescingChannelPool();
 
   private Queue<Channel> remoteChannels(ChannelPoolKey key) {
-    return channels
-        .computeIfAbsent(key.clientId, k -> new HashMap<>(INITIAL_KEY_PER_CLIENT_MAP_SIZE))
-        .computeIfAbsent(key.remoteKey, k -> new ArrayDeque<>(INITIAL_CHANNEL_QUEUE_SIZE));
+    Map<RemoteKey, Queue<Channel>> clientChannels = channels.get(key.clientId);
+    if (clientChannels == null) {
+      clientChannels = new HashMap<>(INITIAL_KEY_PER_CLIENT_MAP_SIZE);
+      channels.put(key.clientId, clientChannels);
+    }
+    return clientChannels.computeIfAbsent(
+        key.remoteKey, k -> new ArrayDeque<>(INITIAL_CHANNEL_QUEUE_SIZE));
   }
 
-  private static boolean isHttp1(Channel channel) {
-    return channel.pipeline().get(DefaultHttpClient.APP_HTTP_HANDLER) != null;
+  private static ChannelState state(Channel channel) {
+    return channel.attr(CHANNEL_STATE).get();
   }
 
+  private static ChannelState stateOrCreate(Channel channel) {
+    Attribute<ChannelState> attribute = channel.attr(CHANNEL_STATE);
+    ChannelState state = attribute.get();
+    if (state == null) {
+      state = new ChannelState();
+      attribute.set(state);
+    }
+    return state;
+  }
+
+  // a channel is either HTTP/1 or has its Http2Connection registered when its handlers are
+  // installed, before it can be used or offered
   public static boolean isHttp2(Channel channel) {
-    return !isHttp1(channel);
+    ChannelState state = state(channel);
+    return state != null && state.http2Connection != null;
   }
 
-  ////////////////////////////// CHANNEL_POOL_KEY
   public static void registerPoolKey(Channel channel, ChannelPoolKey key) {
-    channel.attr(CHANNEL_POOL_KEY).set(key);
+    stateOrCreate(channel).key = key;
   }
 
-  ////////////////////////////// CHANNEL_IDLE_TIMESTAMP
-  private static void touch(Channel channel) {
-    channel.attr(CHANNEL_TOUCH_TIMESTAMP).set(System.nanoTime());
-  }
-
-  private static boolean isLastTouchTooOld(Channel channel, long now, long idleTimeoutNanos) {
-    return now - channel.attr(CHANNEL_TOUCH_TIMESTAMP).get() > idleTimeoutNanos;
-  }
-
-  ////////////////////////////// CHANNEL_HTTP2_CONNEXION
   public static void registerHttp2Connection(Channel channel, Http2Connection http2Connection) {
-    channel.attr(CHANNEL_HTTP2_CONNEXION).set(http2Connection);
+    stateOrCreate(channel).http2Connection = http2Connection;
   }
 
-  private static Http2Connection getHttp2Connection(Channel channel) {
-    return channel.attr(CHANNEL_HTTP2_CONNEXION).get();
-  }
-
-  private static boolean canOpenStream(Channel channel) {
-    return getHttp2Connection(channel).local().canOpenStream();
-  }
-
-  ////////////////////////////// CHANNEL_GOAWAY
   public static void markAsGoAway(Channel channel) {
-    channel.attr(CHANNEL_GOAWAY).set(Boolean.TRUE);
+    stateOrCreate(channel).goAway = true;
   }
 
-  private static boolean isNotGoAway(Channel channel) {
-    return !channel.hasAttr(CHANNEL_GOAWAY);
+  private static boolean canOpenStream(ChannelState state) {
+    return !state.goAway && state.http2Connection.local().canOpenStream();
   }
 
   public Channel poll(ChannelPoolKey key) {
@@ -108,14 +113,17 @@ public final class ChannelPool {
 
       if (!channel.isActive()) {
         it.remove();
-      } else if (isHttp1(channel)) {
-        it.remove();
-        LOGGER.debug("Retrieved HTTP/1 channel from pool for key {}", key);
-        return channel;
-      } else if (isNotGoAway(channel) && canOpenStream(channel)) {
-        LOGGER.debug("Retrieved HTTP/2 channel from pool for key {}", key);
-        touch(channel);
-        return channel;
+      } else {
+        ChannelState state = state(channel);
+        if (state.http2Connection == null) {
+          it.remove();
+          LOGGER.debug("Retrieved HTTP/1 channel from pool for key {}", key);
+          return channel;
+        } else if (canOpenStream(state)) {
+          LOGGER.debug("Retrieved HTTP/2 channel from pool for key {}", key);
+          state.touchNanos = System.nanoTime();
+          return channel;
+        }
       }
     }
 
@@ -127,10 +135,7 @@ public final class ChannelPool {
       long clientId, String domain, List<InetSocketAddress> addresses) {
     Channel channel =
         coalescingChannelPool.getCoalescedChannel(
-            clientId,
-            domain,
-            addresses,
-            chan -> ChannelPool.isNotGoAway(chan) && ChannelPool.canOpenStream(chan));
+            clientId, domain, addresses, chan -> canOpenStream(state(chan)));
     if (channel != null) {
       LOGGER.debug("Retrieved channel from coalescing pool for domain {}", domain);
     }
@@ -151,16 +156,17 @@ public final class ChannelPool {
   }
 
   public void offer(Channel channel) {
-    ChannelPoolKey key = channel.attr(CHANNEL_POOL_KEY).get();
+    ChannelState state = state(channel);
+    ChannelPoolKey key = state != null ? state.key : null;
     assertNotNull(key, "Channel doesn't have a key");
-    touch(channel);
+    state.touchNanos = System.nanoTime();
 
     LOGGER.debug("Offering channel entry {} to pool", key);
 
-    if (isHttp1(channel)) {
+    if (state.http2Connection == null) {
       remoteChannels(key).offer(channel);
-    } else if (!channel.hasAttr(HTTP2_POOLED)) {
-      channel.attr(HTTP2_POOLED).set(Boolean.TRUE);
+    } else if (!state.http2Pooled) {
+      state.http2Pooled = true;
       // we never remove from the queue, so we only offer the first time
       remoteChannels(key).offer(channel);
     }
@@ -168,19 +174,21 @@ public final class ChannelPool {
 
   public void closeIdleChannels(long idleTimeoutNanos) {
     long now = System.nanoTime();
-    for (Map.Entry<Long, Map<RemoteKey, Queue<Channel>>> clientEntry : channels.entrySet()) {
-      for (Map.Entry<RemoteKey, Queue<Channel>> entry : clientEntry.getValue().entrySet()) {
+    for (LongObjectMap.PrimitiveEntry<Map<RemoteKey, Queue<Channel>>> clientEntry :
+        channels.entries()) {
+      for (Queue<Channel> remoteChannels : clientEntry.value().values()) {
         // remove through the iterator: removing from the deque while iterating over it can throw a
         // ConcurrentModificationException
-        for (Iterator<Channel> it = entry.getValue().iterator(); it.hasNext(); ) {
+        for (Iterator<Channel> it = remoteChannels.iterator(); it.hasNext(); ) {
           Channel channel = it.next();
-          boolean http2 = isHttp2(channel);
-          if (isLastTouchTooOld(channel, now, idleTimeoutNanos)
-              && (!http2 || getHttp2Connection(channel).numActiveStreams() == 0)) {
+          ChannelState state = state(channel);
+          boolean http2 = state.http2Connection != null;
+          if (now - state.touchNanos > idleTimeoutNanos
+              && (!http2 || state.http2Connection.numActiveStreams() == 0)) {
             channel.close();
             it.remove();
             if (http2) {
-              coalescingChannelPool.deleteIdleEntry(clientEntry.getKey(), channel);
+              coalescingChannelPool.deleteIdleEntry(clientEntry.key(), channel);
             }
           }
         }
@@ -189,10 +197,13 @@ public final class ChannelPool {
   }
 
   public void flushClientIdChannelPoolPartitions(long clientId) {
-    Map<RemoteKey, Queue<Channel>> clientChannel = channels.get(clientId);
+    Map<RemoteKey, Queue<Channel>> clientChannel = channels.remove(clientId);
     if (clientChannel != null) {
-      clientChannel.entrySet().stream().flatMap(e -> e.getValue().stream()).forEach(Channel::close);
-      channels.remove(clientId);
+      for (Queue<Channel> remoteChannels : clientChannel.values()) {
+        for (Channel channel : remoteChannels) {
+          channel.close();
+        }
+      }
       coalescingChannelPool.deleteClientEntries(clientId);
     }
   }
