@@ -19,7 +19,7 @@ package io.gatling.core.scenario
 import scala.concurrent.duration.FiniteDuration
 
 import io.gatling.commons.stats.assertion.Assertion
-import io.gatling.core.CoreComponents
+import io.gatling.core.{ CoreComponents, GatlingModules }
 import io.gatling.core.config.GatlingConfiguration
 import io.gatling.core.controller.inject.PopulationFlows
 import io.gatling.core.controller.throttle.{ ThrottleStep, Throttling, Throttlings }
@@ -173,6 +173,16 @@ abstract class Simulation {
     )
 }
 
+object SimulationParams {
+  // Open-source Gatling counts a browser step as a request, Gatling Enterprise does not.
+  // So an assertion would give different results in the two products.
+  private[scenario] def requireNoBrowserAssertions(assertions: Seq[Assertion], usedGatlingModules: Set[String]): Unit =
+    require(
+      assertions.isEmpty || !usedGatlingModules.contains(GatlingModules.Browser),
+      "Assertions are not supported in gatling-browser simulations. Replace assertions(...) with slos(...)."
+    )
+}
+
 final class SimulationParams(
     val name: String,
     val rootPopulationBuilders: List[PopulationBuilder],
@@ -194,7 +204,10 @@ final class SimulationParams(
 
   def populationFlows(coreComponents: CoreComponents): PopulationFlows[String, Population] = {
     val protocolComponentsRegistries = new ProtocolComponentsRegistries(coreComponents, globalProtocols)
-    PopulationFlows.fromTopDownNodes(rootPopulationBuilders.map(buildPopulation(_, coreComponents, protocolComponentsRegistries)))
+    val populationFlows = PopulationFlows.fromTopDownNodes(rootPopulationBuilders.map(buildPopulation(_, coreComponents, protocolComponentsRegistries)))
+    // Building the populations loads the protocol components, which GatlingModules detects.
+    SimulationParams.requireNoBrowserAssertions(assertions, GatlingModules.detectUsed())
+    populationFlows
   }
 
   def throttlings(configuration: GatlingConfiguration): Throttlings = {

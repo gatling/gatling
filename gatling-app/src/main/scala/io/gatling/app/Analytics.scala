@@ -24,6 +24,7 @@ import scala.util.{ Try, Using }
 import scala.util.control.NonFatal
 
 import io.gatling.commons.util.{ GatlingVersion, Java }
+import io.gatling.core.GatlingModules
 import io.gatling.core.json.Json
 
 import io.netty.util.internal.PlatformDependent
@@ -32,30 +33,7 @@ object Analytics {
   private val ApiKeyDev = "27a3799b1445c6ab08674c6b8fa3b956"
   private val ApiKeyProd = "4ba61bcc5dc0854ac5ee8cafa62e403b"
 
-  val UsedGatlingModules: Set[String] = {
-    val findLoadedClassMethod = classOf[ClassLoader].getDeclaredMethod("findLoadedClass", classOf[String])
-    findLoadedClassMethod.setAccessible(true)
-    def isClassLoaded(className: String): Boolean = findLoadedClassMethod.invoke(getClass.getClassLoader, className) != null
-
-    Set(
-      Option.when(isClassLoaded("io.gatling.http.action.HttpRequestAction"))("http"),
-      Option.when(isClassLoaded("io.gatling.http.action.ws.WsAction"))("ws"),
-      Option.when(isClassLoaded("io.gatling.http.action.sse.SseAction"))("sse"),
-      Option.when(isClassLoaded("io.gatling.jms.protocol.JmsComponents"))("jms"),
-      Option.when(isClassLoaded("io.gatling.mqtt.protocol.MqttComponents"))("mqtt"),
-      Option.when(isClassLoaded("io.gatling.grpc.protocol.GrpcComponents"))("grpc"),
-      Option.when(isClassLoaded("io.gatling.graphql.protocol.GraphQlComponents"))("graphql"),
-      Option.when(isClassLoaded("io.gatling.jdbc.protocol.JdbcComponents"))("jdbc"),
-      Option.when(isClassLoaded("io.gatling.kafka.protocol.KafkaComponents"))("kafka"),
-      Option.when(isClassLoaded("io.gatling.browser.protocol.BrowserComponents"))("browser"),
-      Option.when(isClassLoaded("io.gatling.postman.enterprise.Usage"))("postman"),
-      Option.when(isClassLoaded("io.github.amerousful.kafka.protocol.KafkaComponents"))("3p-amerousful-kafka"),
-      Option.when(isClassLoaded("org.galaxio.gatling.amqp.protocol.AmqpComponents"))("3p-galaxio-amqp"),
-      Option.when(isClassLoaded("org.galaxio.gatling.jdbc.protocol.JdbcComponents"))("3p-galaxio-jdbc"),
-      Option.when(isClassLoaded("org.galaxio.gatling.kafka.protocol.KafkaComponents"))("3p-galaxio-kafka"),
-      Option.when(isClassLoaded("com.github.phisgr.gatling.grpc.protocol.GrpcProtocol$GrpcComponent"))("3p-phisgr-grpc")
-    ).flatten
-  }
+  val UsedGatlingModules: Set[String] = GatlingModules.detectUsed()
 
   def send(simulationClass: SimulationClass, explicitLauncher: Option[String], buildToolVersion: Option[String]): Unit = {
     val apiKey = if (GatlingVersion.ThisVersion.isDev) ApiKeyDev else ApiKeyProd
