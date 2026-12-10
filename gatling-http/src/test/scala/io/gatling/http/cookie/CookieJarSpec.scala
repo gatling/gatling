@@ -467,4 +467,15 @@ class CookieJarSpec extends AnyFlatSpecLike with Matchers {
 
     cookieStore.find("ALPHA", "sub.foo.com", None, None).map(_.value) shouldBe List("VALUE1")
   }
+
+  it should "keep the creation time, hence the position, of a cookie that gets replaced" in {
+    // https://datatracker.ietf.org/doc/html/rfc6265#section-5.3 step 11.3
+    val uri = Uri.create("http://foo.com")
+    val cookieStore = CookieJar.Empty
+      .add(uri, List(decode("ALPHA=VALUE1; Path=/")), 1000)
+      .add(uri, List(decode("BETA=VALUE2; Path=/")), 2000)
+      .add(uri, List(decode("ALPHA=VALUE3; Path=/")), 3000)
+
+    cookieStore.get(uri).map(cookie => cookie.name -> cookie.value) shouldBe List("ALPHA" -> "VALUE3", "BETA" -> "VALUE2")
+  }
 }

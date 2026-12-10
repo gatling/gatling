@@ -124,7 +124,12 @@ private[http] final case class CookieJar(store: Map[CookieKey, StoredCookie]) {
         updatedStore - key
       } else {
         val persistent = cookie.maxAge != Cookie.UNDEFINED_MAX_AGE
-        updatedStore + (key -> StoredCookie(cookie, hostOnly, persistent, nowMillis))
+        // rfc6265#section-5.3 step 11.3: a cookie that replaces an existing one keeps its creation time, hence its position in the Cookie header
+        val creationTime = updatedStore.get(key) match {
+          case Some(oldCookie) => oldCookie.creationTime
+          case _               => nowMillis
+        }
+        updatedStore + (key -> StoredCookie(cookie, hostOnly, persistent, creationTime))
       }
     }
 
