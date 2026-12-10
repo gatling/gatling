@@ -23,7 +23,6 @@ import java.nio.file.Files
 import org.scalatest.flatspec.AnyFlatSpecLike
 import org.scalatest.matchers.should.Matchers
 
-// lives in gatling-charts because StringInternals requires --add-opens=java.base/java.lang=ALL-UNNAMED, that only this module's tests are run with
 class BufferedFileChannelWriterSpec extends AnyFlatSpecLike with Matchers {
   private val BufferSize = 16
 

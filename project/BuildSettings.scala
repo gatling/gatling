@@ -21,15 +21,21 @@ object BuildSettings {
   lazy val gatlingModuleSettings: Seq[Def.Setting[?]] =
     basicSettings ++ scaladocSettings ++ utf8Encoding ++ javafmtSettings ++ testJvmSettings
 
+  // StringInternals, used for writing and reading simulation.log, reads java.lang.String's internals.
   // On Java 24+, Netty disables sun.misc.Unsafe unless the JVM allows its memory access methods (JEP 471), and logs
   // "sun.misc.Unsafe unavailable" in every test. Its native transports call System.loadLibrary, which warns unless native
   // access is enabled (JEP 472). The first option doesn't exist before Java 23.
   lazy val testJvmSettings: Seq[Def.Setting[?]] =
-    if (sys.props("java.specification.version").toInt >= 23) {
-      Seq(Test / javaOptions ++= Seq("--sun-misc-unsafe-memory-access=allow", "--enable-native-access=ALL-UNNAMED"))
-    } else {
-      Nil
-    }
+    Seq(
+      Test / javaOptions += "--add-opens=java.base/java.lang=ALL-UNNAMED",
+      Test / javaOptions ++= {
+        if (sys.props("java.specification.version").toInt >= 23) {
+          Seq("--sun-misc-unsafe-memory-access=allow", "--enable-native-access=ALL-UNNAMED")
+        } else {
+          Nil
+        }
+      }
+    )
 
   lazy val skipPublishing: Def.Setting[?] =
     publish / skip := true
@@ -52,12 +58,5 @@ object BuildSettings {
 
   lazy val scaladocSettings: Seq[Def.Setting[?]] = Seq(
     autoAPIMappings := true
-  )
-
-  // gatling-charts specific settings
-
-  lazy val chartTestsSettings: Seq[Def.Setting[?]] = Seq(
-    fork := true,
-    Test / javaOptions += "--add-opens=java.base/java.lang=ALL-UNNAMED" // Allows LogFileReaderSpec to run
   )
 }

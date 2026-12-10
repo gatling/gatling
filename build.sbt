@@ -101,7 +101,6 @@ lazy val jmsJava = gatlingModule("gatling-jms-java")
 lazy val charts = gatlingModule("gatling-charts")
   .dependsOn(core % "compile->compile;test->test")
   .settings(libraryDependencies ++= chartsDependencies)
-  .settings(chartTestsSettings)
 
 lazy val app = gatlingModule("gatling-app")
   .dependsOn(core, coreJava, http, httpJava, jms, jmsJava, redis, redisJava, charts)
