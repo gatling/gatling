@@ -58,13 +58,12 @@ private[cookie] object CookieJar {
   // rfc6265#section-5.4
   // check "The string is a host name (i.e., not an IP address)" ignored
   private def domainsMatch(cookieDomain: String, requestDomain: String, hostOnly: Boolean) =
-    if (hostOnly) {
-      // a host-only cookie is only sent back to the exact host that set it
-      requestDomain == cookieDomain
-    } else {
-      // rfc6265#section-5.1.3
-      requestDomain == cookieDomain || requestDomain.endsWith("." + cookieDomain)
-    }
+    // a host-only cookie is only sent back to the exact host that set it
+    requestDomain == cookieDomain || (!hostOnly && {
+      // rfc6265#section-5.1.3: requestDomain ends with "." + cookieDomain, without building this String for every cookie of every request
+      val dotIndex = requestDomain.length - cookieDomain.length - 1
+      dotIndex >= 0 && requestDomain.charAt(dotIndex) == '.' && requestDomain.endsWith(cookieDomain)
+    })
 
   // rfc6265#section-5.1.4
   private def pathsMatch(cookiePath: String, requestPath: String) =
@@ -82,7 +81,7 @@ private[cookie] object CookieJar {
           // The host matches a CIDR notation of ::1/128
           host == "[::1]" || host == "[0000:0000:0000:0000:0000:0000:0000:0001]" ||
           // The host matches a CIDR notation of 127.0.0.0/8
-          Ipv4LoopbackRegex.matcher(host).matches
+          (host.startsWith("127.") && Ipv4LoopbackRegex.matcher(host).matches)
       )
 
   private def isSecureContext(uri: Uri): Boolean =
@@ -167,23 +166,34 @@ private[http] final case class CookieJar(store: Map[CookieKey, StoredCookie]) {
       val path = requestUri.getNonEmptyPath
       val secureContext = isSecureContext(requestUri)
 
-      val matchingCookies = store.filter { case (key, storedCookie) =>
-        domainsMatch(key.domain, domain, storedCookie.hostOnly) &&
-        pathsMatch(key.path, path) &&
-        (secureContext || !storedCookie.cookie.isSecure)
+      // on the hot path of every request: single pass, without building an intermediate Map
+      val matchingCookies = List.newBuilder[(CookieKey, StoredCookie)]
+      store.foreachEntry { (key, storedCookie) =>
+        if (
+          domainsMatch(key.domain, domain, storedCookie.hostOnly) &&
+          pathsMatch(key.path, path) &&
+          (secureContext || !storedCookie.cookie.isSecure)
+        ) {
+          matchingCookies += ((key, storedCookie))
+        }
       }
 
-      matchingCookies.toList
-        .sortWith { (entry1, entry2) =>
-          val (key1, storedCookie1) = entry1
-          val (key2, storedCookie2) = entry2
+      matchingCookies.result() match {
+        case Nil                      => Nil
+        case (_, storedCookie) :: Nil => storedCookie.cookie :: Nil
+        case cookies                  =>
+          cookies
+            .sortWith { (entry1, entry2) =>
+              val (key1, storedCookie1) = entry1
+              val (key2, storedCookie2) = entry2
 
-          if (key1.path.length == key2.path.length)
-            storedCookie1.creationTime < storedCookie2.creationTime
-          else
-            key1.path.length >= key2.path.length
-        }
-        .map(_._2.cookie)
+              if (key1.path.length == key2.path.length)
+                storedCookie1.creationTime < storedCookie2.creationTime
+              else
+                key1.path.length >= key2.path.length
+            }
+            .map(_._2.cookie)
+      }
     }
 
 }
