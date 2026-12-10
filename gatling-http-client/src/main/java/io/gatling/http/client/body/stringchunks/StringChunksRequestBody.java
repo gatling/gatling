@@ -20,11 +20,15 @@ import io.gatling.http.client.body.RequestBody;
 import io.gatling.http.client.body.RequestBodyBuilder;
 import io.gatling.http.client.body.WritableContent;
 import io.gatling.netty.util.StringWithCachedBytes;
+import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import java.nio.charset.Charset;
 import java.util.List;
 
 public final class StringChunksRequestBody extends RequestBody.Base<List<StringWithCachedBytes>> {
+
+  // above, don't hold a second copy of the body until it's written
+  static final int SINGLE_BUFFER_MAX_LENGTH = 8 * 1024;
 
   private final Charset charset;
   private final long contentLength;
@@ -41,6 +45,16 @@ public final class StringChunksRequestBody extends RequestBody.Base<List<StringW
 
   @Override
   public WritableContent build(ByteBufAllocator alloc) {
+    if (content.size() > 1 && contentLength <= SINGLE_BUFFER_MAX_LENGTH) {
+      // the transport copies heap buffers into a direct one when writing them anyway: do it upfront
+      // into a single pooled buffer, instead of wrapping every chunk and gathering them into a
+      // CompositeByteBuf
+      ByteBuf bb = alloc.buffer((int) contentLength);
+      for (StringWithCachedBytes chunk : content) {
+        bb.writeBytes(chunk.bytes);
+      }
+      return new WritableContent(bb, contentLength);
+    }
     return new WritableContent(StringWithCachedBytes.toByteBuf(content), contentLength);
   }
 
