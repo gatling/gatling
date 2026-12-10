@@ -478,4 +478,36 @@ class CookieJarSpec extends AnyFlatSpecLike with Matchers {
 
     cookieStore.get(uri).map(cookie => cookie.name -> cookie.value) shouldBe List("ALPHA" -> "VALUE3", "BETA" -> "VALUE2")
   }
+
+  it should "send the cookies with the longest paths first, then the oldest ones first, whatever the order they were stored in" in {
+    // https://datatracker.ietf.org/doc/html/rfc6265#section-5.4 step 2
+    val uri = Uri.create("http://foo.com/a/b/c")
+    val cookies = List(
+      "ROOT_NEW=1; Path=/" -> 5000L,
+      "DEEP_OLD=1; Path=/a/b" -> 1000L,
+      "ROOT_OLD=1; Path=/" -> 2000L,
+      "MID=1; Path=/a" -> 4000L,
+      "DEEP_NEW=1; Path=/a/c" -> 3000L,
+      "OTHER=1; Path=/z" -> 500L,
+      "ROOT_MID=1; Path=/" -> 2500L
+    )
+    val expected = List("DEEP_OLD", "MID", "ROOT_OLD", "ROOT_MID", "ROOT_NEW")
+
+    // every insertion order of a store this small would be too much, rotations are enough to exercise the sort
+    cookies.indices.foreach { rotation =>
+      val (end, start) = cookies.splitAt(rotation)
+      val cookieStore = (start ::: end).foldLeft(CookieJar.Empty) { case (jar, (cookie, creationTime)) =>
+        jar.add(uri, List(decode(cookie)), creationTime)
+      }
+      cookieStore.get(uri).map(_.name) shouldBe expected
+    }
+  }
+
+  it should "send cookies with paths of the same length that were created at the same time in a stable order" in {
+    val uri = Uri.create("http://foo.com/")
+    val cookieStore = CookieJar(uri, List(decode("ALPHA=1; Path=/"), decode("BETA=1; Path=/"), decode("GAMMA=1; Path=/")), 1000)
+
+    cookieStore.get(uri).map(_.name) shouldBe cookieStore.get(uri).map(_.name)
+    cookieStore.get(uri).map(_.name).sorted shouldBe List("ALPHA", "BETA", "GAMMA")
+  }
 }

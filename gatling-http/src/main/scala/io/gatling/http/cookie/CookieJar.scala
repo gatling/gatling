@@ -66,6 +66,14 @@ private[cookie] object CookieJar {
     })
 
   // rfc6265#section-5.1.4
+  // RFC 6265 5.4.2: cookies with longer paths first, then, among cookies with paths of the same length, the ones created first
+  private def isSentBefore(key: CookieKey, storedCookie: StoredCookie, otherKey: CookieKey, otherStoredCookie: StoredCookie): Boolean =
+    if (key.path.length == otherKey.path.length) {
+      storedCookie.creationTime < otherStoredCookie.creationTime
+    } else {
+      key.path.length > otherKey.path.length
+    }
+
   private def pathsMatch(cookiePath: String, requestPath: String) =
     cookiePath == requestPath ||
       (requestPath.startsWith(cookiePath) && (cookiePath.last == '/' || requestPath.charAt(cookiePath.length) == '/'))
@@ -171,34 +179,36 @@ private[http] final case class CookieJar(store: Map[CookieKey, StoredCookie]) {
       val path = requestUri.getNonEmptyPath
       val secureContext = isSecureContext(requestUri)
 
-      // on the hot path of every request: single pass, without building an intermediate Map
-      val matchingCookies = List.newBuilder[(CookieKey, StoredCookie)]
+      // on the hot path of every request: single pass, without building an intermediate Map nor a tuple per matching cookie
+      val matchingKeys = new Array[CookieKey](store.size)
+      val matchingCookies = new Array[StoredCookie](store.size)
+      var matchingCount = 0
       store.foreachEntry { (key, storedCookie) =>
         if (
           domainsMatch(key.domain, domain, storedCookie.hostOnly) &&
           pathsMatch(key.path, path) &&
           (secureContext || !storedCookie.cookie.isSecure)
         ) {
-          matchingCookies += ((key, storedCookie))
+          // stable insertion sort, there's only a handful of cookies: longest paths first, then oldest first
+          var i = matchingCount
+          while (i > 0 && isSentBefore(key, storedCookie, matchingKeys(i - 1), matchingCookies(i - 1))) {
+            matchingKeys(i) = matchingKeys(i - 1)
+            matchingCookies(i) = matchingCookies(i - 1)
+            i -= 1
+          }
+          matchingKeys(i) = key
+          matchingCookies(i) = storedCookie
+          matchingCount += 1
         }
       }
 
-      matchingCookies.result() match {
-        case Nil                      => Nil
-        case (_, storedCookie) :: Nil => storedCookie.cookie :: Nil
-        case cookies                  =>
-          cookies
-            .sortWith { (entry1, entry2) =>
-              val (key1, storedCookie1) = entry1
-              val (key2, storedCookie2) = entry2
-
-              if (key1.path.length == key2.path.length)
-                storedCookie1.creationTime < storedCookie2.creationTime
-              else
-                key1.path.length >= key2.path.length
-            }
-            .map(_._2.cookie)
+      var cookies: List[Cookie] = Nil
+      var j = matchingCount - 1
+      while (j >= 0) {
+        cookies = matchingCookies(j).cookie :: cookies
+        j -= 1
       }
+      cookies
     }
 
 }
