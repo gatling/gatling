@@ -17,7 +17,7 @@
 package io.gatling.core.slo
 
 import io.gatling.shared.model.{ slo => model }
-import io.gatling.shared.model.slo.{ SloCondition, SloMeasure, SloPeriod, SloScope, SloSeverity, SloStat, SloStatus }
+import io.gatling.shared.model.slo.{ BrowserFilter, SloCondition, SloMeasure, SloPeriod, SloScope, SloSeverity, SloStat, SloStatus, WebVital }
 
 import org.scalatest.flatspec.AnyFlatSpecLike
 import org.scalatest.matchers.should.Matchers
@@ -47,5 +47,40 @@ class SloDslSpec extends AnyFlatSpecLike with Matchers {
     val slo = Slo.requests.errorRatio.lt(1).inPercentOfMinutes(95).definition
     slo.period shouldBe SloPeriod.EveryMinute
     slo.requiredPercent shouldBe 95
+  }
+
+  it should "build the browser scopes on all the browser samples by default" in {
+    Slo.browserSteps.errorRatio.lt(1).definition.scope shouldBe SloScope.BrowserSteps(BrowserFilter.All)
+    Slo.browserWebVitals.lcp.percentile(75).lt(2500).definition.scope shouldBe SloScope.BrowserWebVitals(BrowserFilter.All)
+    Slo.browserApiCalls.count.gt(0).definition.scope shouldBe SloScope.BrowserApiCalls(BrowserFilter.All)
+  }
+
+  it should "narrow a browser scope" in {
+    Slo.browserSteps.named("Pay").inGroup("Checkout", "Payment").duration.max.lt(5000).definition.scope shouldBe
+      SloScope.BrowserSteps(BrowserFilter(name = Some("Pay"), page = None, endpoint = None, group = Some(List("Checkout", "Payment"))))
+    Slo.browserApiCalls.named("Pay").endpoint("POST /api/cart").inGroup("Checkout").errorRatio.lt(1).definition.scope shouldBe
+      SloScope.BrowserApiCalls(BrowserFilter(name = Some("Pay"), page = None, endpoint = Some("POST /api/cart"), group = Some(List("Checkout"))))
+  }
+
+  it should "build the measures of the browser scopes" in {
+    Slo.browserSteps.duration.percentile(95).lt(3000).definition.measure shouldBe SloMeasure.Duration(SloStat.Percentile(95))
+    Slo.browserWebVitals.lcp.percentile(75).lt(2500).definition.measure shouldBe SloMeasure.Vital(WebVital.Lcp, SloStat.Percentile(75))
+    Slo.browserWebVitals.inp.max.lt(500).definition.measure shouldBe SloMeasure.Vital(WebVital.Inp, SloStat.Max)
+    Slo.browserWebVitals.cls.mean.lt(0.1).definition.measure shouldBe SloMeasure.Vital(WebVital.Cls, SloStat.Mean)
+    Slo.browserWebVitals.fcp.min.lt(1800).definition.measure shouldBe SloMeasure.Vital(WebVital.Fcp, SloStat.Min)
+    Slo.browserWebVitals.ttfb.stdDev.lt(100).definition.measure shouldBe SloMeasure.Vital(WebVital.Ttfb, SloStat.StandardDeviation)
+    Slo.browserApiCalls.responseTime.percentile(99).lt(800).definition.measure shouldBe SloMeasure.ResponseTime(SloStat.Percentile(99), SloStatus.All)
+  }
+
+  it should "build only browser SLOs that the model accepts, except CLS on each minute" in {
+    val valid = List(
+      Slo.browserSteps.duration.mean.lt(3000).inEveryMinute,
+      Slo.browserSteps.throughput.gt(1),
+      Slo.browserWebVitals.cls.percentile(75).lt(0.1),
+      Slo.browserWebVitals.inp.percentile(75).lt(200).inPercentOfMinutes(90),
+      Slo.browserApiCalls.successRatio.gt(99).inEveryMinute
+    )
+    valid.foreach(slo => model.Slo.validate(slo.definition) shouldBe empty)
+    model.Slo.validate(Slo.browserWebVitals.cls.percentile(75).lt(0.1).inEveryMinute.definition) shouldBe List("CLS is only available on the whole run")
   }
 }

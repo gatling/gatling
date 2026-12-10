@@ -446,7 +446,14 @@ class CoreCompileTest extends Simulation {
       Slo.requests.errorRatio.lt(5).inEveryMinute,
       Slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90),
       Slo.forEachRequest.responseTime.mean.between(1, 100),
-      Slo.requests.throughput.in(1, 2)
+      Slo.requests.throughput.in(1, 2),
+      Slo.browserSteps.named("Add to cart").inGroup("Checkout").errorRatio.is(0),
+      Slo.browserSteps.duration.percentile(95).lt(3000).inEveryMinute,
+      Slo.browserWebVitals.named("Open cart").lcp.percentile(75).lt(2500),
+      Slo.browserWebVitals.cls.percentile(75).lt(0.1),
+      Slo.browserWebVitals.inp.percentile(75).lt(200).inPercentOfMinutes(90),
+      Slo.browserApiCalls.endpoint("POST /api/cart").inGroup("Checkout", "Payment").responseTime.mean.between(1, 100),
+      Slo.browserApiCalls.named("Pay").throughput.gt(1)
     )
     .maxDuration(1)
     .maxDuration(1.second)

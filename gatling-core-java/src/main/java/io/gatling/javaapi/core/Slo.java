@@ -128,6 +128,36 @@ public final class Slo {
     return new GroupScope(io.gatling.core.slo.Slo$.MODULE$.forEachGroup());
   }
 
+  /**
+   * The steps of the browser users, as one. Narrow it with {@code named} and {@code inGroup}.
+   * Gatling Enterprise only.
+   *
+   * @return the next step of the DSL
+   */
+  public static @NonNull BrowserStepScope browserSteps() {
+    return new BrowserStepScope(io.gatling.core.slo.Slo$.MODULE$.browserSteps());
+  }
+
+  /**
+   * The Web Vitals of the pages that the browser users load, as one. Narrow it with {@code named}
+   * and {@code inGroup}. Gatling Enterprise only.
+   *
+   * @return the next step of the DSL
+   */
+  public static @NonNull BrowserWebVitalScope browserWebVitals() {
+    return new BrowserWebVitalScope(io.gatling.core.slo.Slo$.MODULE$.browserWebVitals());
+  }
+
+  /**
+   * The API calls of the pages that the browser users load, as one. Narrow it with {@code named},
+   * {@code endpoint} and {@code inGroup}. Gatling Enterprise only.
+   *
+   * @return the next step of the DSL
+   */
+  public static @NonNull BrowserApiCallScope browserApiCalls() {
+    return new BrowserApiCallScope(io.gatling.core.slo.Slo$.MODULE$.browserApiCalls());
+  }
+
   /** The measures of request scopes. */
   public static final class RequestScope {
     private final io.gatling.core.slo.Slo.RequestScope wrapped;
@@ -249,6 +279,253 @@ public final class Slo {
 
     /**
      * @return the next step of the DSL, in groups per second
+     */
+    public @NonNull ConditionStep throughput() {
+      return new ConditionStep(wrapped.throughput());
+    }
+  }
+
+  /** The measures of the browser steps. Gatling Enterprise only. */
+  public static final class BrowserStepScope {
+    private final io.gatling.core.slo.Slo.BrowserStepScope wrapped;
+
+    BrowserStepScope(io.gatling.core.slo.Slo.BrowserStepScope wrapped) {
+      this.wrapped = wrapped;
+    }
+
+    /**
+     * Only the steps with this name.
+     *
+     * @param name the name of the step
+     * @return a narrower scope
+     */
+    public @NonNull BrowserStepScope named(@NonNull String name) {
+      return new BrowserStepScope(wrapped.named(name));
+    }
+
+    /**
+     * Only the steps in this group.
+     *
+     * @param path the root group
+     * @param pathParts the nested groups
+     * @return a narrower scope
+     */
+    public @NonNull BrowserStepScope inGroup(@NonNull String path, @NonNull String... pathParts) {
+      return new BrowserStepScope(wrapped.inGroup(path, tail(pathParts)));
+    }
+
+    /**
+     * From the start to the end of the step.
+     *
+     * @return the next step of the DSL
+     */
+    public @NonNull StatStep duration() {
+      return new StatStep(wrapped.duration());
+    }
+
+    /**
+     * @return the next step of the DSL
+     */
+    public @NonNull ConditionStep count() {
+      return new ConditionStep(wrapped.count());
+    }
+
+    /**
+     * @return the next step of the DSL
+     */
+    public @NonNull ConditionStep successCount() {
+      return new ConditionStep(wrapped.successCount());
+    }
+
+    /**
+     * @return the next step of the DSL
+     */
+    public @NonNull ConditionStep errorCount() {
+      return new ConditionStep(wrapped.errorCount());
+    }
+
+    /**
+     * @return the next step of the DSL, in percent
+     */
+    public @NonNull ConditionStep successRatio() {
+      return new ConditionStep(wrapped.successRatio());
+    }
+
+    /**
+     * @return the next step of the DSL, in percent
+     */
+    public @NonNull ConditionStep errorRatio() {
+      return new ConditionStep(wrapped.errorRatio());
+    }
+
+    /**
+     * @return the next step of the DSL, in steps per second
+     */
+    public @NonNull ConditionStep throughput() {
+      return new ConditionStep(wrapped.throughput());
+    }
+  }
+
+  /** The Web Vitals of the pages that the browser users load. Gatling Enterprise only. */
+  public static final class BrowserWebVitalScope {
+    private final io.gatling.core.slo.Slo.BrowserWebVitalScope wrapped;
+
+    BrowserWebVitalScope(io.gatling.core.slo.Slo.BrowserWebVitalScope wrapped) {
+      this.wrapped = wrapped;
+    }
+
+    /**
+     * Only the pages that the steps with this name load.
+     *
+     * @param name the name of the step
+     * @return a narrower scope
+     */
+    public @NonNull BrowserWebVitalScope named(@NonNull String name) {
+      return new BrowserWebVitalScope(wrapped.named(name));
+    }
+
+    /**
+     * Only the pages that the steps in this group load.
+     *
+     * @param path the root group
+     * @param pathParts the nested groups
+     * @return a narrower scope
+     */
+    public @NonNull BrowserWebVitalScope inGroup(
+        @NonNull String path, @NonNull String... pathParts) {
+      return new BrowserWebVitalScope(wrapped.inGroup(path, tail(pathParts)));
+    }
+
+    /**
+     * Largest Contentful Paint.
+     *
+     * @return the next step of the DSL, in milliseconds
+     */
+    public @NonNull StatStep lcp() {
+      return new StatStep(wrapped.lcp());
+    }
+
+    /**
+     * Interaction to Next Paint.
+     *
+     * @return the next step of the DSL, in milliseconds
+     */
+    public @NonNull StatStep inp() {
+      return new StatStep(wrapped.inp());
+    }
+
+    /**
+     * Cumulative Layout Shift. On the whole run only.
+     *
+     * @return the next step of the DSL, without unit
+     */
+    public @NonNull StatStep cls() {
+      return new StatStep(wrapped.cls());
+    }
+
+    /**
+     * First Contentful Paint.
+     *
+     * @return the next step of the DSL, in milliseconds
+     */
+    public @NonNull StatStep fcp() {
+      return new StatStep(wrapped.fcp());
+    }
+
+    /**
+     * Time To First Byte.
+     *
+     * @return the next step of the DSL, in milliseconds
+     */
+    public @NonNull StatStep ttfb() {
+      return new StatStep(wrapped.ttfb());
+    }
+  }
+
+  /** The measures of the API calls of the browser pages. Gatling Enterprise only. */
+  public static final class BrowserApiCallScope {
+    private final io.gatling.core.slo.Slo.BrowserApiCallScope wrapped;
+
+    BrowserApiCallScope(io.gatling.core.slo.Slo.BrowserApiCallScope wrapped) {
+      this.wrapped = wrapped;
+    }
+
+    /**
+     * Only the API calls of the steps with this name.
+     *
+     * @param name the name of the step
+     * @return a narrower scope
+     */
+    public @NonNull BrowserApiCallScope named(@NonNull String name) {
+      return new BrowserApiCallScope(wrapped.named(name));
+    }
+
+    /**
+     * Only the API calls to this endpoint.
+     *
+     * @param endpoint the endpoint, for example {@code POST /api/cart}
+     * @return a narrower scope
+     */
+    public @NonNull BrowserApiCallScope endpoint(@NonNull String endpoint) {
+      return new BrowserApiCallScope(wrapped.endpoint(endpoint));
+    }
+
+    /**
+     * Only the API calls of the steps in this group.
+     *
+     * @param path the root group
+     * @param pathParts the nested groups
+     * @return a narrower scope
+     */
+    public @NonNull BrowserApiCallScope inGroup(
+        @NonNull String path, @NonNull String... pathParts) {
+      return new BrowserApiCallScope(wrapped.inGroup(path, tail(pathParts)));
+    }
+
+    /**
+     * @return the next step of the DSL
+     */
+    public @NonNull StatStep responseTime() {
+      return new StatStep(wrapped.responseTime());
+    }
+
+    /**
+     * @return the next step of the DSL
+     */
+    public @NonNull ConditionStep count() {
+      return new ConditionStep(wrapped.count());
+    }
+
+    /**
+     * @return the next step of the DSL
+     */
+    public @NonNull ConditionStep successCount() {
+      return new ConditionStep(wrapped.successCount());
+    }
+
+    /**
+     * @return the next step of the DSL
+     */
+    public @NonNull ConditionStep errorCount() {
+      return new ConditionStep(wrapped.errorCount());
+    }
+
+    /**
+     * @return the next step of the DSL, in percent
+     */
+    public @NonNull ConditionStep successRatio() {
+      return new ConditionStep(wrapped.successRatio());
+    }
+
+    /**
+     * @return the next step of the DSL, in percent
+     */
+    public @NonNull ConditionStep errorRatio() {
+      return new ConditionStep(wrapped.errorRatio());
+    }
+
+    /**
+     * @return the next step of the DSL, in calls per second
      */
     public @NonNull ConditionStep throughput() {
       return new ConditionStep(wrapped.throughput());

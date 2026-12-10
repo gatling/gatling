@@ -57,6 +57,33 @@ class SloMessagesSpec extends AnyFlatSpecLike with Matchers {
     SloMessages.failsRun(result) shouldBe false
   }
 
+  it should "describe the browser SLOs, which only Gatling Enterprise evaluates" in {
+    val lcp = Slo(
+      SloScope.BrowserWebVitals(BrowserFilter.All.copy(name = Some("Open cart"))),
+      SloMeasure.Vital(WebVital.Lcp, SloStat.Percentile(75)),
+      SloCondition.Lt(2500),
+      SloPeriod.WholeRun,
+      100,
+      SloSeverity.Fail
+    )
+    SloMessages.consoleLines(SloResult.NotEvaluated(lcp)) shouldBe
+      List("[N/A] browser Web Vitals named Open cart: p75 LCP < 2500 ms (evaluated by Gatling Enterprise only)")
+    SloMessages.failsRun(SloResult.NotEvaluated(lcp)) shouldBe false
+
+    val cls = Slo.wholeRun(SloScope.BrowserWebVitals(BrowserFilter.All), SloMeasure.Vital(WebVital.Cls, SloStat.Max), SloCondition.Lt(0.1))
+    SloMessages.describe(cls) shouldBe "browser Web Vitals: max CLS < 0.10"
+
+    val apiCalls = Slo.wholeRun(
+      SloScope.BrowserApiCalls(BrowserFilter(name = None, page = None, endpoint = Some("POST /api/cart"), group = Some(List("Checkout", "Payment")))),
+      SloMeasure.Percent(SloStatus.Ko),
+      SloCondition.Lt(1)
+    )
+    SloMessages.describe(apiCalls) shouldBe "browser API calls to POST /api/cart in group Checkout / Payment: error ratio < 1 %"
+
+    val steps = Slo.wholeRun(SloScope.BrowserSteps(BrowserFilter.All), SloMeasure.Duration(SloStat.Mean), SloCondition.Lt(3000))
+    SloMessages.describe(steps) shouldBe "browser steps: mean duration < 3000 ms"
+  }
+
   it should "describe the period of an SLO" in {
     SloMessages.describe(ErrorRatio.copy(period = SloPeriod.EveryMinute)) shouldBe "all requests: error ratio < 1 % in every minute"
     SloMessages.describe(ErrorRatio.copy(period = SloPeriod.EverySecond, requiredPercent = 99.5)) shouldBe

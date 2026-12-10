@@ -60,6 +60,17 @@ private[gatling] object SloMessages {
       case SloPath.Group(groups)         => path(groups)
     }
 
+  private def filter(filter: BrowserFilter): String =
+    List(
+      filter.name.map(name => s"named $name"),
+      filter.page.map(page => s"on $page"),
+      filter.endpoint.map(endpoint => s"to $endpoint"),
+      filter.group.map(group => s"in group ${path(group)}")
+    ).flatten match {
+      case Nil   => ""
+      case parts => parts.mkString(" ", " ", "")
+    }
+
   private def scope(scope: SloScope): String =
     scope match {
       case SloScope.Requests              => "all requests"
@@ -68,8 +79,9 @@ private[gatling] object SloMessages {
       case SloScope.Group(groups)         => s"group ${path(groups)}"
       case SloScope.ForEachGroup          => "each group"
       case SloScope.RequestOrGroup(parts) => path(parts)
-      // The DSL can't build the other scopes yet.
-      case other => other.toString
+      case SloScope.BrowserSteps(f)       => s"browser steps${filter(f)}"
+      case SloScope.BrowserWebVitals(f)   => s"browser Web Vitals${filter(f)}"
+      case SloScope.BrowserApiCalls(f)    => s"browser API calls${filter(f)}"
     }
 
   private def stat(stat: SloStat): String =
@@ -79,6 +91,15 @@ private[gatling] object SloMessages {
       case SloStat.Mean              => "mean"
       case SloStat.StandardDeviation => "standard deviation of"
       case SloStat.Percentile(value) => s"p${number(value)}"
+    }
+
+  private def vital(vital: WebVital): String =
+    vital match {
+      case WebVital.Lcp  => "LCP"
+      case WebVital.Inp  => "INP"
+      case WebVital.Cls  => "CLS"
+      case WebVital.Fcp  => "FCP"
+      case WebVital.Ttfb => "TTFB"
     }
 
   private def status(status: SloStatus): String =
@@ -93,21 +114,22 @@ private[gatling] object SloMessages {
       case SloMeasure.ResponseTime(s, st)    => s"${stat(s)} ${status(st)}response time"
       case SloMeasure.Duration(s)            => s"${stat(s)} duration"
       case SloMeasure.ActiveTime(s)          => s"${stat(s)} active time"
+      case SloMeasure.Vital(v, s)            => s"${stat(s)} ${vital(v)}"
       case SloMeasure.Count(st)              => s"${status(st)}count"
       case SloMeasure.Percent(SloStatus.Ko)  => "error ratio"
       case SloMeasure.Percent(SloStatus.Ok)  => "success ratio"
       case SloMeasure.Percent(SloStatus.All) => "percentage of all"
       case SloMeasure.MeanPerSecond          => "throughput"
-      // The DSL can't build the other measures yet.
-      case other => other.toString
     }
 
   private def unit(measure: SloMeasure): String =
     measure match {
       case SloMeasure.ResponseTime(_, _) | SloMeasure.Duration(_) | SloMeasure.ActiveTime(_) => " ms"
+      case SloMeasure.Vital(WebVital.Cls, _)                                                 => ""
+      case SloMeasure.Vital(_, _)                                                            => " ms"
       case SloMeasure.Percent(_)                                                             => " %"
       case SloMeasure.MeanPerSecond                                                          => "/s"
-      case _                                                                                 => ""
+      case SloMeasure.Count(_)                                                               => ""
     }
 
   private def condition(condition: SloCondition, unit: String): String =

@@ -65,6 +65,15 @@ object Slo {
   /** Each group of the run, one by one. */
   def forEachGroup: GroupScope = new GroupScope(model.SloScope.ForEachGroup)
 
+  /** The steps of the browser users, as one. Narrow it with `named` and `inGroup`. Gatling Enterprise only. */
+  def browserSteps: BrowserStepScope = new BrowserStepScope(model.BrowserFilter.All)
+
+  /** The Web Vitals of the pages that the browser users load, as one. Narrow it with `named` and `inGroup`. Gatling Enterprise only. */
+  def browserWebVitals: BrowserWebVitalScope = new BrowserWebVitalScope(model.BrowserFilter.All)
+
+  /** The API calls of the pages that the browser users load, as one. Narrow it with `named`, `endpoint` and `inGroup`. Gatling Enterprise only. */
+  def browserApiCalls: BrowserApiCallScope = new BrowserApiCallScope(model.BrowserFilter.All)
+
   final class RequestScope private[slo] (scope: model.SloScope) {
     def responseTime: StatStep = new StatStep(scope, model.SloMeasure.ResponseTime(_, model.SloStatus.All))
     def count: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.All))
@@ -82,6 +91,71 @@ object Slo {
 
     /** The time spent in the requests of the group, pauses excluded. */
     def activeTime: StatStep = new StatStep(scope, model.SloMeasure.ActiveTime(_))
+    def count: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.All))
+    def successCount: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.Ok))
+    def errorCount: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.Ko))
+    def successRatio: ConditionStep = new ConditionStep(scope, model.SloMeasure.Percent(model.SloStatus.Ok))
+    def errorRatio: ConditionStep = new ConditionStep(scope, model.SloMeasure.Percent(model.SloStatus.Ko))
+    def throughput: ConditionStep = new ConditionStep(scope, model.SloMeasure.MeanPerSecond)
+  }
+
+  final class BrowserStepScope private[slo] (filter: model.BrowserFilter) {
+    private def scope: model.SloScope = model.SloScope.BrowserSteps(filter)
+
+    /** Only the steps with this name. */
+    def named(name: String): BrowserStepScope = new BrowserStepScope(filter.copy(name = Some(name)))
+
+    /** Only the steps in this group, by its path from the root group: `inGroup("Checkout", "Payment")`. */
+    def inGroup(path: String, pathParts: String*): BrowserStepScope = new BrowserStepScope(filter.copy(group = Some(Slo.path(path, pathParts))))
+
+    /** From the start to the end of the step. */
+    def duration: StatStep = new StatStep(scope, model.SloMeasure.Duration(_))
+    def count: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.All))
+    def successCount: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.Ok))
+    def errorCount: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.Ko))
+    def successRatio: ConditionStep = new ConditionStep(scope, model.SloMeasure.Percent(model.SloStatus.Ok))
+    def errorRatio: ConditionStep = new ConditionStep(scope, model.SloMeasure.Percent(model.SloStatus.Ko))
+    def throughput: ConditionStep = new ConditionStep(scope, model.SloMeasure.MeanPerSecond)
+  }
+
+  final class BrowserWebVitalScope private[slo] (filter: model.BrowserFilter) {
+    private def scope: model.SloScope = model.SloScope.BrowserWebVitals(filter)
+
+    /** Only the pages that the steps with this name load. */
+    def named(name: String): BrowserWebVitalScope = new BrowserWebVitalScope(filter.copy(name = Some(name)))
+
+    /** Only the pages that the steps in this group load, by its path from the root group: `inGroup("Checkout", "Payment")`. */
+    def inGroup(path: String, pathParts: String*): BrowserWebVitalScope = new BrowserWebVitalScope(filter.copy(group = Some(Slo.path(path, pathParts))))
+
+    /** Largest Contentful Paint, in milliseconds. */
+    def lcp: StatStep = new StatStep(scope, model.SloMeasure.Vital(model.WebVital.Lcp, _))
+
+    /** Interaction to Next Paint, in milliseconds. */
+    def inp: StatStep = new StatStep(scope, model.SloMeasure.Vital(model.WebVital.Inp, _))
+
+    /** Cumulative Layout Shift, without unit. On the whole run only. */
+    def cls: StatStep = new StatStep(scope, model.SloMeasure.Vital(model.WebVital.Cls, _))
+
+    /** First Contentful Paint, in milliseconds. */
+    def fcp: StatStep = new StatStep(scope, model.SloMeasure.Vital(model.WebVital.Fcp, _))
+
+    /** Time To First Byte, in milliseconds. */
+    def ttfb: StatStep = new StatStep(scope, model.SloMeasure.Vital(model.WebVital.Ttfb, _))
+  }
+
+  final class BrowserApiCallScope private[slo] (filter: model.BrowserFilter) {
+    private def scope: model.SloScope = model.SloScope.BrowserApiCalls(filter)
+
+    /** Only the API calls of the steps with this name. */
+    def named(name: String): BrowserApiCallScope = new BrowserApiCallScope(filter.copy(name = Some(name)))
+
+    /** Only the API calls to this endpoint, for example `POST /api/cart`. */
+    def endpoint(endpoint: String): BrowserApiCallScope = new BrowserApiCallScope(filter.copy(endpoint = Some(endpoint)))
+
+    /** Only the API calls of the steps in this group, by its path from the root group: `inGroup("Checkout", "Payment")`. */
+    def inGroup(path: String, pathParts: String*): BrowserApiCallScope = new BrowserApiCallScope(filter.copy(group = Some(Slo.path(path, pathParts))))
+
+    def responseTime: StatStep = new StatStep(scope, model.SloMeasure.ResponseTime(_, model.SloStatus.All))
     def count: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.All))
     def successCount: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.Ok))
     def errorCount: ConditionStep = new ConditionStep(scope, model.SloMeasure.Count(model.SloStatus.Ko))
