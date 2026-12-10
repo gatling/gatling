@@ -174,6 +174,14 @@ class SessionSpec extends AnyFlatSpecLike with Matchers with EmptySession {
     session should be theSameInstanceAs unModifiedSession
   }
 
+  it should "leave the session unmodified if the stack only contains blocks that are not groups" in {
+    val session = emptySession
+      .enterLoop(counterName = "foo", condition = _ => Success(true), exitAction = null, exitASAP = false)
+      .enterTryMax("tryMax", nextAction, 1)
+
+    session.logGroupRequestTimings(1, 2) should be theSameInstanceAs session
+  }
+
   "groupHierarchy" should "return the group hierarchy if there is one" in {
     val session = emptySession
     session.groups shouldBe empty

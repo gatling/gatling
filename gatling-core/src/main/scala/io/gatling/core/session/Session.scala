@@ -205,8 +205,17 @@ final case class Session(
 
   private[core] def exitGroup(tail: List[Block]): Session = copy(blockStack = tail)
 
+  @tailrec
+  private def isInGroup(stack: List[Block]): Boolean =
+    stack match {
+      case Nil                  => false
+      case (_: GroupBlock) :: _ => true
+      case _ :: tail            => isInGroup(tail)
+    }
+
+  // called for every request: outside of a group, eg merely in a loop, there's nothing to update, so don't rebuild the block stack and copy the Session
   def logGroupRequestTimings(startTimestamp: Long, endTimestamp: Long): Session =
-    if (blockStack.isEmpty) {
+    if (!isInGroup(blockStack)) {
       this
     } else {
       val responseTime = ResponseTimings.responseTime(startTimestamp, endTimestamp)
