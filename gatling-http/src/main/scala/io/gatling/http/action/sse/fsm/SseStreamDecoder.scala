@@ -57,29 +57,29 @@ final class SseStreamDecoder extends Utf8ByteBufCharsetDecoder {
   private def parseLine(lineStart: Int, lineEnd: Int): Unit = {
     val lineLength = lineEnd - lineStart
 
-    def onFieldHeaderMatch(fieldHeader: Array[Char]): Option[String] = {
+    // run for every line, against up to 4 headers: plain loop, and no Option for the value
+    def startsWith(fieldHeader: Array[Char]): Boolean = {
       val fieldHeaderLength = fieldHeader.length
-
-      if (lineLength < fieldHeaderLength) {
-        None
-      } else if (
-        (0 until fieldHeaderLength).forall { i =>
-          charArray(lineStart + i) == fieldHeader(i)
+      lineLength >= fieldHeaderLength && {
+        var i = 0
+        while (i < fieldHeaderLength && charArray(lineStart + i) == fieldHeader(i)) {
+          i += 1
         }
-      ) {
-        val nextPos = lineStart + fieldHeaderLength
-        val valueStart =
-          if (charArray(nextPos) == ' ') {
-            // white space after colon, trim it
-            nextPos + 1
-          } else {
-            nextPos
-          }
-
-        Some(new String(charArray, valueStart, lineEnd - valueStart))
-      } else {
-        None
+        i == fieldHeaderLength
       }
+    }
+
+    def fieldValue(fieldHeader: Array[Char]): String = {
+      val nextPos = lineStart + fieldHeader.length
+      val valueStart =
+        if (charArray(nextPos) == ' ') {
+          // white space after colon, trim it
+          nextPos + 1
+        } else {
+          nextPos
+        }
+
+      new String(charArray, valueStart, lineEnd - valueStart)
     }
 
     if (lineLength == 0) {
@@ -111,31 +111,24 @@ final class SseStreamDecoder extends Utf8ByteBufCharsetDecoder {
       // comment, skipping
     } else {
       // parse real line
-      onFieldHeaderMatch(EventHeader) match {
-        case None =>
-          onFieldHeaderMatch(DataHeader) match {
-            case None =>
-              onFieldHeaderMatch(IdHeader) match {
-                case None =>
-                  onFieldHeaderMatch(RetryHeader) match {
-                    case None =>
-                    case res  => pendingRetry = res.map(_.toInt)
-                  }
-                case res => pendingId = res
-              }
-            case Some(newDataLine) =>
-              if (pendingDataBuilder != null) {
-                pendingDataBuilder.append('\n').append(newDataLine)
-              } else if (pendingData != null) {
-                // 2nd data line: promote to builder
-                pendingDataBuilder = new StringBuilder(pendingData).append('\n').append(newDataLine)
-                pendingData = null
-              } else {
-                // 1st data line: keep as plain String (no extra allocations)
-                pendingData = newDataLine
-              }
-          }
-        case res => pendingEvent = res
+      if (startsWith(EventHeader)) {
+        pendingEvent = Some(fieldValue(EventHeader))
+      } else if (startsWith(DataHeader)) {
+        val newDataLine = fieldValue(DataHeader)
+        if (pendingDataBuilder != null) {
+          pendingDataBuilder.append('\n').append(newDataLine)
+        } else if (pendingData != null) {
+          // 2nd data line: promote to builder
+          pendingDataBuilder = new StringBuilder(pendingData).append('\n').append(newDataLine)
+          pendingData = null
+        } else {
+          // 1st data line: keep as plain String (no extra allocations)
+          pendingData = newDataLine
+        }
+      } else if (startsWith(IdHeader)) {
+        pendingId = Some(fieldValue(IdHeader))
+      } else if (startsWith(RetryHeader)) {
+        pendingRetry = Some(fieldValue(RetryHeader).toInt)
       }
     }
   }
