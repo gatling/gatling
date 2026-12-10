@@ -198,6 +198,43 @@ class JsonSubsetSpec extends AnyFlatSpecLike with Matchers {
     }
   }
 
+  it should "build the same nodes as the full tree for scalar values" in {
+    val values = Seq(
+      "\"foo\"",
+      "\"\"",
+      "true",
+      "false",
+      "null",
+      "0",
+      "-42",
+      "2147483647",
+      "2147483648",
+      "-9223372036854775808",
+      "9223372036854775808",
+      "123456789012345678901234567890",
+      "1.5",
+      "-0.0",
+      "1e3",
+      "1.0E400"
+    )
+    for (value <- values) {
+      val json = s"""{"skipped":[1,2],"value":$value,"other":{"value":$value}}"""
+      val expected = jsonParsers.safeParse(json).toOption.get.get("value")
+
+      // read as a leaf, at the root and nested, and where the paths expect a container
+      val asLeaf = partial(json, subset(Field("value")).get).toOption.get.get("value")
+      val asNestedLeaf = partial(json, subset(Field("other"), Field("value")).get).toOption.get.get("other").get("value")
+      val asContainer = partial(json, subset(Field("value"), Field("notAContainer")).get).toOption.get.get("value")
+
+      for (actual <- Seq(asLeaf, asNestedLeaf, asContainer)) {
+        withClue(value) {
+          actual shouldBe expected
+          actual.getClass shouldBe expected.getClass
+        }
+      }
+    }
+  }
+
   it should "stop parsing as soon as all the values have been read" in {
     val document = """{"meta":{"code":"OK"},"data":[this is not JSON"""
     jsonParsers.safeParse(document) shouldBe a[Failure]

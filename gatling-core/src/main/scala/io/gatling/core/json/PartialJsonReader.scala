@@ -17,7 +17,7 @@
 package io.gatling.core.json
 
 import com.fasterxml.jackson.core.{ JsonParser, JsonToken }
-import com.fasterxml.jackson.databind.{ JsonNode, ObjectMapper }
+import com.fasterxml.jackson.databind.{ DeserializationFeature, JsonNode, ObjectMapper }
 import com.fasterxml.jackson.databind.node.{ ArrayNode, NullNode, ObjectNode }
 
 /**
@@ -40,13 +40,32 @@ private[gatling] object PartialJsonReader {
 
   private final class Reader(parser: JsonParser, objectMapper: ObjectMapper, private var remaining: Int) {
     private val nodeFactory = objectMapper.getNodeFactory
+    private val plainInts =
+      !objectMapper.isEnabled(DeserializationFeature.USE_BIG_INTEGER_FOR_INTS) && !objectMapper.isEnabled(DeserializationFeature.USE_LONG_FOR_INTS)
+
+    // Most of the values the checks read are scalars: build their node here, like ObjectMapper#readTree does,
+    // as going through it allocates a DeserializationContext for every value.
+    private def readValue(): JsonNode =
+      parser.currentToken match {
+        case JsonToken.VALUE_STRING                  => nodeFactory.textNode(parser.getText)
+        case JsonToken.VALUE_TRUE                    => nodeFactory.booleanNode(true)
+        case JsonToken.VALUE_FALSE                   => nodeFactory.booleanNode(false)
+        case JsonToken.VALUE_NULL                    => nodeFactory.nullNode
+        case JsonToken.VALUE_NUMBER_INT if plainInts =>
+          parser.getNumberType match {
+            case JsonParser.NumberType.INT  => nodeFactory.numberNode(parser.getIntValue)
+            case JsonParser.NumberType.LONG => nodeFactory.numberNode(parser.getLongValue)
+            case _                          => nodeFactory.numberNode(parser.getBigIntegerValue)
+          }
+        case _ => objectMapper.readTree(parser)
+      }
 
     // the parser is on the first token of the value
     // counting: if the values read count for the early exit, ie they're not in an array whose elements are all needed, as they can't be counted in advance
     @SuppressWarnings(Array("org.wartremover.warts.Recursion"))
     def read(node: JsonSubset.Node, counting: Boolean): JsonNode =
       if (node.leaf) {
-        val value: JsonNode = objectMapper.readTree(parser)
+        val value = readValue()
         if (counting) {
           remaining -= 1
         }
@@ -63,7 +82,7 @@ private[gatling] object PartialJsonReader {
               case Some(all) => readAllElements(node, all, counting)
               case _         => readArray(node, counting)
             }
-          case _ => objectMapper.readTree(parser) // a scalar where the paths expect a container: they won't find anything
+          case _ => readValue() // a scalar where the paths expect a container: they won't find anything
         }
       }
 
