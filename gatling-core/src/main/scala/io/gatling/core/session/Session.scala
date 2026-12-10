@@ -16,6 +16,7 @@
 
 package io.gatling.core.session
 
+import scala.annotation.tailrec
 import scala.reflect.ClassTag
 
 import io.gatling.commons.NotNothing
@@ -195,11 +196,11 @@ final case class Session(
 
   @SuppressWarnings(Array("org.wartremover.warts.ListAppend"))
   private[gatling] def enterGroup(groupName: String, nowMillis: Long): Session = {
-    val groups = blockStack.collectFirst { case g: GroupBlock => g.groups } match {
-      case Some(l) => l :+ groupName
-      case _       => groupName :: Nil
+    val newGroups = groups match {
+      case Nil => groupName :: Nil
+      case l   => l :+ groupName
     }
-    copy(blockStack = GroupBlock(groups, nowMillis, 0, OK, forcedStatus = false) :: blockStack)
+    copy(blockStack = GroupBlock(newGroups, nowMillis, 0, OK, forcedStatus = false) :: blockStack)
   }
 
   private[core] def exitGroup(tail: List[Block]): Session = copy(blockStack = tail)
@@ -215,8 +216,17 @@ final case class Session(
       })
     }
 
-  def groups: List[String] =
-    blockStack.collectFirst { case g: GroupBlock => g.groups }.getOrElse(Nil)
+  // read for every request, to log its stats: plain loop instead of collectFirst, that allocates an Iterator and an Option
+  def groups: List[String] = {
+    @tailrec
+    def groupsRec(stack: List[Block]): List[String] =
+      stack match {
+        case Nil                  => Nil
+        case (g: GroupBlock) :: _ => g.groups
+        case _ :: tail            => groupsRec(tail)
+      }
+    groupsRec(blockStack)
+  }
 
   private[core] def enterTryMax(counterName: String, loopAction: Action, times: Int) =
     copy(
