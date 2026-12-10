@@ -87,9 +87,32 @@ private[gatling] object HttpHelper extends StrictLogging {
       case mt                      => mt.startsWith("text/")
     }
 
-  def isCss(headers: HttpHeaders): Boolean = mimeType(headers).contains(HttpHeaderValues.TEXT_CSS.toString)
-  def isHtml(headers: HttpHeaders): Boolean =
-    mimeType(headers).exists(mt => mt == HttpHeaderValues.TEXT_HTML.toString || mt == HttpHeaderValues.APPLICATION_XHTML.toString)
+  private val TextCss = HttpHeaderValues.TEXT_CSS.toString
+  private val TextHtml = HttpHeaderValues.TEXT_HTML.toString
+  private val ApplicationXhtml = HttpHeaderValues.APPLICATION_XHTML.toString
+
+  // same as mimeType(headers).contains(expected), without allocating, as isHtml is called for every response
+  private def hasMimeType(contentType: String, expected: String): Boolean =
+    contentType.indexOf(';') match {
+      case -1    => contentType == expected
+      case comma =>
+        // String#trim semantics
+        var start = 0
+        var end = comma
+        while (start < end && contentType.charAt(start) <= ' ') start += 1
+        while (end > start && contentType.charAt(end - 1) <= ' ') end -= 1
+        end - start == expected.length && contentType.regionMatches(start, expected, 0, expected.length)
+    }
+
+  def isCss(headers: HttpHeaders): Boolean = {
+    val contentType = headers.get(HttpHeaderNames.CONTENT_TYPE)
+    contentType != null && hasMimeType(contentType, TextCss)
+  }
+
+  def isHtml(headers: HttpHeaders): Boolean = {
+    val contentType = headers.get(HttpHeaderNames.CONTENT_TYPE)
+    contentType != null && (hasMimeType(contentType, TextHtml) || hasMimeType(contentType, ApplicationXhtml))
+  }
   def isAjax(headers: HttpHeaders): Boolean = headers.contains(HttpHeaderNames.X_REQUESTED_WITH, HttpHeaderValues.XML_HTTP_REQUEST.toString, false)
 
   def resolveFromUri(rootURI: Uri, relative: String): Uri =

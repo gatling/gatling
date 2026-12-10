@@ -113,4 +113,29 @@ class HttpHelperSpec extends AnyFlatSpecLike with Matchers {
     )
     HttpHelper.isText(headers) shouldBe true
   }
+
+  // no validation, so values can have leading spaces
+  private def contentType(value: String) = new DefaultHttpHeaders(false).add(HttpHeaderNames.CONTENT_TYPE, value)
+
+  "isHtml" should "match HTML and XHTML mime types, with or without parameters" in {
+    HttpHelper.isHtml(contentType("text/html")) shouldBe true
+    HttpHelper.isHtml(contentType("text/html; charset=UTF-8")) shouldBe true
+    HttpHelper.isHtml(contentType(" text/html ;charset=UTF-8")) shouldBe true
+    HttpHelper.isHtml(contentType("application/xhtml+xml;charset=UTF-8")) shouldBe true
+  }
+
+  it should "not match other mime types, nor a missing Content-Type" in {
+    HttpHelper.isHtml(contentType("text/html5")) shouldBe false
+    HttpHelper.isHtml(contentType("text/htm; charset=UTF-8")) shouldBe false
+    HttpHelper.isHtml(contentType("application/json")) shouldBe false
+    HttpHelper.isHtml(contentType(";text/html")) shouldBe false
+    HttpHelper.isHtml(new DefaultHttpHeaders()) shouldBe false
+  }
+
+  "isCss" should "match the CSS mime type, with or without parameters" in {
+    HttpHelper.isCss(contentType("text/css")) shouldBe true
+    HttpHelper.isCss(contentType("text/css; charset=UTF-8")) shouldBe true
+    HttpHelper.isCss(contentType("text/html")) shouldBe false
+    HttpHelper.isCss(new DefaultHttpHeaders()) shouldBe false
+  }
 }
