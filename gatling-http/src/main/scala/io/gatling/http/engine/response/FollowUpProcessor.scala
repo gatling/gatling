@@ -66,7 +66,7 @@ object FollowUpProcessor {
         .setRequestTimeout(originalRequest.getRequestTimeout)
         .setSignatureCalculator(originalRequest.getSignatureCalculator)
         .setHttp2Enabled(originalRequest.isHttp2Enabled)
-        .setHttp2PriorKnowledge(Http2PriorKnowledgeSupport.getHttp2PriorKnowledge(session, httpProtocol, Remote(uri)).orNull)
+        .setHttp2PriorKnowledge(Http2PriorKnowledgeSupport.http2PriorKnowledgeOrNull(session, httpProtocol, Remote(uri)))
         .setHttp2FlowControlWindows(originalRequest.getHttp2FlowControlWindows)
         .setDefaultCharset(defaultCharset)
 

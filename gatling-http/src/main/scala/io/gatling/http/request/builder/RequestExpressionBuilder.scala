@@ -210,7 +210,7 @@ abstract class RequestExpressionBuilder(
     staticHeaders.foreach { case (key, value) => requestBuilder.addHeader(key, value) }
     if (addRefererHeader) {
       // the Referer and Origin headers are computed from it when the request is built, as they depend on the referrer policy
-      RefererHandling.getStoredReferrer(session).foreach(requestBuilder.setReferrer)
+      requestBuilder.setReferrer(RefererHandling.storedReferrerOrNull(session))
     }
     if (dynamicHeaders.isEmpty) {
       Validation.unit
@@ -244,7 +244,7 @@ abstract class RequestExpressionBuilder(
   private val hasLocalAddresses = httpProtocol.enginePart.localAddresses.nonEmpty
   private def configureLocalAddress(session: Session, requestBuilder: ClientRequestBuilder): Unit =
     if (hasLocalAddresses) {
-      LocalAddressSupport.localAddresses(session).foreach(requestBuilder.setLocalAddresses)
+      requestBuilder.setLocalAddresses(LocalAddressSupport.localAddressesOrNull(session))
     }
 
   private val signatureCalculators: List[(Request, Session) => Validation[Request]] =

@@ -64,6 +64,6 @@ private[http] object SslContextSupport extends StrictLogging {
       session.set(HttpSslContextsAttributeName, sslContexts)
     }
 
-  def sslContexts(session: Session): Option[SslContexts] =
-    session.attributes.get(HttpSslContextsAttributeName).map(_.asInstanceOf[SslContexts])
+  def sslContextsOrNull(session: Session): SslContexts =
+    session.attributeOrNull[SslContexts](HttpSslContextsAttributeName)
 }

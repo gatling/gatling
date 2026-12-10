@@ -101,6 +101,6 @@ private[http] object LocalAddressSupport {
     }
   }
 
-  def localAddresses(session: Session): Option[LocalAddresses] =
-    session.attributes.get(LocalAddressesAttributeName).map(_.asInstanceOf[LocalAddresses])
+  def localAddressesOrNull(session: Session): LocalAddresses =
+    session.attributeOrNull[LocalAddresses](LocalAddressesAttributeName)
 }

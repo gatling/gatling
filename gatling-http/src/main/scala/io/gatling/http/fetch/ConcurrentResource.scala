@@ -45,13 +45,14 @@ private[gatling] sealed abstract class ConcurrentResource extends Product with S
     if (referrer == ResourceReferrer.Page) {
       session
     } else {
-      RefererHandling.getStoredReferrer(session) match {
-        case Some(pageReferrer) =>
-          RefererHandling.storeReferrer(
-            session,
-            Referrer.forDocument(referrer.url.getOrElse(pageReferrer.getReferrer), referrer.policy.getOrElse(pageReferrer.getPolicy))
-          )
-        case _ => session
+      val pageReferrer = RefererHandling.storedReferrerOrNull(session)
+      if (pageReferrer == null) {
+        session
+      } else {
+        RefererHandling.storeReferrer(
+          session,
+          Referrer.forDocument(referrer.url.getOrElse(pageReferrer.getReferrer), referrer.policy.getOrElse(pageReferrer.getPolicy))
+        )
       }
     }
 }

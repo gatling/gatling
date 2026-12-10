@@ -73,7 +73,8 @@ final class SseStream(
     originalSession: Session,
     initialConnectRequest: Request,
     connectActionName: String,
-    userSslContexts: Option[SslContexts],
+    // null when the virtual user uses the default ones
+    userSslContexts: SslContexts,
     httpProtocol: HttpProtocol,
     defaultCharset: Charset,
     httpEngine: HttpEngine,

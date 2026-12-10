@@ -147,10 +147,11 @@ final class HttpEngine(
       shared: Boolean,
       eventLoop: EventLoop,
       listener: HttpListener,
-      userSslContexts: Option[SslContexts]
+      // null when the virtual user uses the default ones
+      userSslContexts: SslContexts
   ): Unit =
     if (!httpClient.isClosed) {
-      httpClient.sendRequest(clientRequest, if (shared) -1 else clientId, eventLoop, listener, userSslContexts.orNull)
+      httpClient.sendRequest(clientRequest, if (shared) -1 else clientId, eventLoop, listener, userSslContexts)
     }
 
   def executeHttp2Requests(
@@ -158,10 +159,11 @@ final class HttpEngine(
       clientId: Long,
       shared: Boolean,
       eventLoop: EventLoop,
-      userSslContexts: Option[SslContexts]
+      // null when the virtual user uses the default ones
+      userSslContexts: SslContexts
   ): Unit =
     if (!httpClient.isClosed) {
-      httpClient.sendHttp2Requests(requestsAndListeners.toArray, if (shared) -1 else clientId, eventLoop, userSslContexts.orNull)
+      httpClient.sendHttp2Requests(requestsAndListeners.toArray, if (shared) -1 else clientId, eventLoop, userSslContexts)
     }
 
   // [e]

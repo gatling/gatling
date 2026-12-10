@@ -25,7 +25,7 @@ import io.gatling.http.util.HttpHelper.isAjax
 private[http] object RefererHandling {
   private val RefererAttributeName = SessionPrivateAttributes.generatePrivateAttribute("http.referer")
 
-  def getStoredReferrer(session: Session): Option[Referrer] = session(RefererAttributeName).asOption[Referrer]
+  def storedReferrerOrNull(session: Session): Referrer = session.attributeOrNull[Referrer](RefererAttributeName)
 
   def storeReferrer(session: Session, referrer: Referrer): Session = session.set(RefererAttributeName, referrer)
 

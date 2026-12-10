@@ -153,10 +153,9 @@ final class HttpRequestExpressionBuilder(
   private val http2FlowControlWindows = httpProtocol.enginePart.http2FlowControlWindows
   private def configurePriorKnowledge(session: Session, requestBuilder: ClientRequestBuilder): Unit =
     if (enableHttp2) {
-      val http2PriorKnowledge = Http2PriorKnowledgeSupport.getHttp2PriorKnowledge(session, httpProtocol, Remote(requestBuilder.getUri))
       requestBuilder
         .setHttp2Enabled(true)
-        .setHttp2PriorKnowledge(http2PriorKnowledge.orNull)
+        .setHttp2PriorKnowledge(Http2PriorKnowledgeSupport.http2PriorKnowledgeOrNull(session, httpProtocol, Remote(requestBuilder.getUri)))
         .setHttp2FlowControlWindows(http2FlowControlWindows)
     }
 

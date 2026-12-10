@@ -25,15 +25,14 @@ import org.scalatest.matchers.should.Matchers
 class SessionCacheHandlerSpec extends AnyFlatSpecLike with Matchers with OptionValues with EmptySession {
   private val sessionCacheHandler = new SessionCacheHandler[String, String]("stringCache", 1)
 
-  "getCache" should "return None if the cache does not exist" in {
-    sessionCacheHandler.getCache(emptySession) shouldBe empty
+  "getCacheOrNull" should "return null if the cache does not exist" in {
+    sessionCacheHandler.getCacheOrNull(emptySession) shouldBe null
   }
 
   it should "return the cache if it exists" in {
     val newCache = Cache.newImmutableCache[String, String](2)
     val sessionWithCache = emptySession.set("stringCache", newCache)
-    sessionCacheHandler.getCache(sessionWithCache) should not be empty
-    sessionCacheHandler.getCache(sessionWithCache).value should be theSameInstanceAs newCache
+    sessionCacheHandler.getCacheOrNull(sessionWithCache) should be theSameInstanceAs newCache
   }
 
   "getOrCreateCache" should "return the cache if it exists" in {

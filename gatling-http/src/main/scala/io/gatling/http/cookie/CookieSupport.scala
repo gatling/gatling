@@ -28,19 +28,17 @@ private[gatling] object CookieSupport {
   private[cookie] val CookieJarAttributeName: String = SessionPrivateAttributes.generatePrivateAttribute("http.cookies")
   private val NoCookieJarFailure = "No CookieJar in session".failure
 
-  private def cookieJar(session: Session): Option[CookieJar] = session.attributes.get(CookieJarAttributeName).map(_.asInstanceOf[CookieJar])
+  private def cookieJarOrNull(session: Session): CookieJar = session.attributeOrNull[CookieJar](CookieJarAttributeName)
 
-  def getStoredCookies(session: Session, uri: Uri): List[Cookie] =
-    cookieJar(session) match {
-      case Some(cookieJar) => cookieJar.get(uri)
-      case _               => Nil
-    }
+  def getStoredCookies(session: Session, uri: Uri): List[Cookie] = {
+    val cookieJar = cookieJarOrNull(session)
+    if (cookieJar == null) Nil else cookieJar.get(uri)
+  }
 
-  private def getOrCreateCookieJar(session: Session) =
-    cookieJar(session) match {
-      case Some(cookieJar) => cookieJar
-      case _               => CookieJar.Empty
-    }
+  private def getOrCreateCookieJar(session: Session) = {
+    val cookieJar = cookieJarOrNull(session)
+    if (cookieJar == null) CookieJar.Empty else cookieJar
+  }
 
   def storeCookies(session: Session, uri: Uri, cookies: List[Cookie], nowMillis: Long): Session =
     if (cookies.isEmpty) {
@@ -56,7 +54,7 @@ private[gatling] object CookieSupport {
   }
 
   def getCookieValue(session: Session, name: String, domain: String, path: Option[String], secure: Option[Boolean]): Validation[String] =
-    cookieJar(session) match {
+    Option(cookieJarOrNull(session)) match {
       case Some(cookieJar) =>
         cookieJar.find(name, domain, path, secure) match {
           case cookie :: Nil => cookie.value.success
@@ -67,7 +65,7 @@ private[gatling] object CookieSupport {
     }
 
   private val FlushSessionCookies: Expression[Session] = session =>
-    cookieJar(session) match {
+    Option(cookieJarOrNull(session)) match {
       case Some(cookieJar) =>
         val storeWithOnlyPersistentCookies = cookieJar.store.filter { case (_, storeCookie) => storeCookie.persistent }
         session.set(CookieJarAttributeName, CookieJar(storeWithOnlyPersistentCookies)).success

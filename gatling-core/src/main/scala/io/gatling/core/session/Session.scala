@@ -137,6 +137,15 @@ final case class Session(
   def removeAll(keys: String*): Session = keys.foldLeft(this)(_ remove _)
   def contains(attributeKey: String): Boolean = attributes.contains(attributeKey)
 
+  /**
+   * For Gatling's own private attributes, read on the hot path of every request: `attributes.get(key).map(_.asInstanceOf[T])` allocates up to 2 Options that
+   * the JIT doesn't eliminate. The result must be null checked on the spot and never leak to user code.
+   *
+   * @return
+   *   the attribute, or null if it's undefined
+   */
+  private[gatling] def attributeOrNull[T >: Null](key: String): T = attributes.getOrElse(key, null).asInstanceOf[T]
+
   def reset: Session = {
     val newAttributes =
       if (blockStack.isEmpty) {

@@ -42,7 +42,7 @@ object WsConnectingState extends StrictLogging {
     //
     // [e]
     logger.debug(s"Connecting to ${connectRequest.getUri}")
-    val userSslContexts = SslContextSupport.sslContexts(session)
+    val userSslContexts = SslContextSupport.sslContextsOrNull(session)
     NextWsState(
       state = new WsConnectingState(fsm, session, next, clock.nowMillis, remainingReconnects),
       () =>

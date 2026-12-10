@@ -56,7 +56,7 @@ object SseFsm {
       session,
       connectRequest,
       connectActionName,
-      SslContextSupport.sslContexts(session),
+      SslContextSupport.sslContextsOrNull(session),
       httpProtocol,
       defaultCharset,
       httpEngine: HttpEngine,

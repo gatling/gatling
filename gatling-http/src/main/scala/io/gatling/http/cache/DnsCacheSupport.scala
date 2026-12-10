@@ -30,6 +30,7 @@ import io.netty.resolver.dns.DefaultDnsCache
 
 private[http] object DnsCacheSupport {
   val DnsNameResolverAttributeName: String = SessionPrivateAttributes.generatePrivateAttribute("http.cache.dns")
+  private val MissingNameResolverFailure = "DnsNameResolver missing from Session".failure
 }
 
 private[http] trait DnsCacheSupport {
@@ -66,6 +67,8 @@ private[http] trait DnsCacheSupport {
     }
   }
 
-  def nameResolver(session: Session): Validation[InetAddressNameResolver] =
-    session.attributes.get(DnsNameResolverAttributeName).map(_.asInstanceOf[InetAddressNameResolver]).toValidation("DnsNameResolver missing from Session")
+  def nameResolver(session: Session): Validation[InetAddressNameResolver] = {
+    val resolver = session.attributeOrNull[InetAddressNameResolver](DnsNameResolverAttributeName)
+    if (resolver == null) MissingNameResolverFailure else resolver.success
+  }
 }

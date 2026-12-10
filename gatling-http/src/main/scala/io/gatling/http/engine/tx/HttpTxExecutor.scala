@@ -222,7 +222,7 @@ final class HttpTxExecutor(
     val clientId = tx.session.userId
     val shared = tx.request.requestConfig.httpProtocol.enginePart.shareConnections
     val listener = new GatlingHttpListener(tx, coreComponents.clock, responseProcessor)
-    val userSslContexts = SslContextSupport.sslContexts(tx.session)
+    val userSslContexts = SslContextSupport.sslContextsOrNull(tx.session)
 
     throttler match {
       case Some(th) if tx.request.requestConfig.throttled =>
@@ -261,7 +261,7 @@ final class HttpTxExecutor(
       }
       val clientId = headTx.session.userId
       val shared = headTx.request.requestConfig.httpProtocol.enginePart.shareConnections
-      val userSslContexts = SslContextSupport.sslContexts(headTx.session)
+      val userSslContexts = SslContextSupport.sslContextsOrNull(headTx.session)
 
       throttler match {
         case Some(th) if txs.head.request.requestConfig.throttled =>

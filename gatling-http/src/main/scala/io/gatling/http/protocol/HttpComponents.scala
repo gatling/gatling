@@ -43,7 +43,10 @@ final class HttpComponents(
   override lazy val onExit: Session => Unit =
     session => {
       httpCaches.nameResolver(session).foreach(_.close())
-      SslContextSupport.sslContexts(session).foreach(_.close())
+      val sslContexts = SslContextSupport.sslContextsOrNull(session)
+      if (sslContexts != null) {
+        sslContexts.close()
+      }
       httpEngine.flushClientIdChannels(session.userId, session.eventLoop)
     }
 }

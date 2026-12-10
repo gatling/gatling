@@ -38,12 +38,10 @@ private[http] object Http2PriorKnowledgeSupport extends StrictLogging {
    * The prior knowledge cache, or the one configured in the protocol if the HTTP cache was flushed, as flushing resets what was learned from the responses, not
    * the configuration.
    */
-  @SuppressWarnings(Array("org.wartremover.warts.AsInstanceOf"))
-  private def priorKnowledgeCache(session: Session, httpProtocol: HttpProtocol): Map[Remote, Http2PriorKnowledge] =
-    session.attributes
-      .get(Http2PriorKnowledgeAttributeName)
-      .map(_.asInstanceOf[Map[Remote, Http2PriorKnowledge]])
-      .getOrElse(httpProtocol.enginePart.http2PriorKnowledge)
+  private def priorKnowledgeCache(session: Session, httpProtocol: HttpProtocol): Map[Remote, Http2PriorKnowledge] = {
+    val cache = session.attributeOrNull[Map[Remote, Http2PriorKnowledge]](Http2PriorKnowledgeAttributeName)
+    if (cache == null) httpProtocol.enginePart.http2PriorKnowledge else cache
+  }
 
   def updateSessionHttp2PriorKnowledge(session: Session, httpProtocol: HttpProtocol, response: Response): Session = {
     val priorKnowledgeMap = priorKnowledgeCache(session, httpProtocol)
@@ -58,12 +56,12 @@ private[http] object Http2PriorKnowledgeSupport extends StrictLogging {
 
   /**
    * @return
-   *   None when the remote's support for HTTP/2 is unknown, or when HTTP/2 isn't enabled
+   *   null when the remote's support for HTTP/2 is unknown, or when HTTP/2 isn't enabled, as the HTTP client expects
    */
-  def getHttp2PriorKnowledge(session: Session, httpProtocol: HttpProtocol, remote: Remote): Option[Http2PriorKnowledge] =
+  def http2PriorKnowledgeOrNull(session: Session, httpProtocol: HttpProtocol, remote: Remote): Http2PriorKnowledge =
     if (httpProtocol.enginePart.enableHttp2) {
-      priorKnowledgeCache(session, httpProtocol).get(remote)
+      priorKnowledgeCache(session, httpProtocol).getOrElse(remote, null)
     } else {
-      None
+      null
     }
 }

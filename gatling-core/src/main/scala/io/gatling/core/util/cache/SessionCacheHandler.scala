@@ -21,14 +21,13 @@ import io.gatling.core.session.Session
 class SessionCacheHandler[K, V](cacheName: String, maxCapacity: Int) {
   val enabled: Boolean = maxCapacity > 0
 
-  private[cache] def getCache(session: Session): Option[Cache[K, V]] =
-    session.attributes.get(cacheName).map(_.asInstanceOf[Cache[K, V]])
+  private[cache] def getCacheOrNull(session: Session): Cache[K, V] =
+    session.attributeOrNull[Cache[K, V]](cacheName)
 
-  private[cache] def getOrCreateCache(session: Session): Cache[K, V] =
-    getCache(session) match {
-      case Some(cache) => cache
-      case _           => Cache.newImmutableCache[K, V](maxCapacity)
-    }
+  private[cache] def getOrCreateCache(session: Session): Cache[K, V] = {
+    val cache = getCacheOrNull(session)
+    if (cache == null) Cache.newImmutableCache[K, V](maxCapacity) else cache
+  }
 
   def addEntry(session: Session, key: K, value: V): Session = {
     val cache = getOrCreateCache(session)
@@ -42,19 +41,22 @@ class SessionCacheHandler[K, V](cacheName: String, maxCapacity: Int) {
 
   def cacheExists(session: Session): Boolean = session.attributes.contains(cacheName)
 
-  def getEntry(session: Session, key: => K): Option[V] =
-    getCache(session).flatMap(_.get(key))
+  def getEntry(session: Session, key: => K): Option[V] = {
+    val cache = getCacheOrNull(session)
+    if (cache == null) None else cache.get(key)
+  }
 
-  def removeEntry(session: Session, key: K): Session =
-    getCache(session) match {
-      case Some(cache) =>
-        val newCache = cache.remove(key)
-        if (newCache eq cache) {
-          session
-        } else {
-          session.set(cacheName, newCache)
-        }
-
-      case _ => session
+  def removeEntry(session: Session, key: K): Session = {
+    val cache = getCacheOrNull(session)
+    if (cache == null) {
+      session
+    } else {
+      val newCache = cache.remove(key)
+      if (newCache eq cache) {
+        session
+      } else {
+        session.set(cacheName, newCache)
+      }
     }
+  }
 }
