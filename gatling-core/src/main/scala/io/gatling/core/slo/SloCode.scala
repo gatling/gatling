@@ -122,18 +122,6 @@ private[gatling] object SloCode {
 
     private def path(parts: List[String]): String = parts.map(string).mkString(", ")
 
-    // The DSL has no page filter: the browser stats do not keep the page.
-    private def filter(filter: BrowserFilter): Either[String, String] =
-      if (filter.page.isDefined) {
-        Left("the DSL has no page filter on the browser scopes")
-      } else {
-        Right(
-          filter.name.map(name => call("named", string(name))).getOrElse("") +
-            filter.endpoint.map(endpoint => call("endpoint", string(endpoint))).getOrElse("") +
-            filter.group.map(groups => call("inGroup", path(groups))).getOrElse("")
-        )
-      }
-
     def scope(scope: SloScope): Either[String, String] =
       scope match {
         case SloScope.Requests              => Right("Slo" + call("requests"))
@@ -142,9 +130,7 @@ private[gatling] object SloCode {
         case SloScope.Group(groups)         => Right("Slo" + call("group", path(groups)))
         case SloScope.ForEachGroup          => Right("Slo" + call("forEachGroup"))
         case SloScope.RequestOrGroup(parts) => Left(s"the DSL has no scope for a request or a group ${parts.mkString(" / ")}")
-        case SloScope.BrowserSteps(f)       => filter(f).map("Slo" + call("browserSteps") + _)
-        case SloScope.BrowserWebVitals(f)   => filter(f).map("Slo" + call("browserWebVitals") + _)
-        case SloScope.BrowserApiCalls(f)    => filter(f).map("Slo" + call("browserApiCalls") + _)
+        case other                          => Left(s"no assertion maps to the scope $other")
       }
 
     private def stat(stat: SloStat): String =
@@ -154,15 +140,6 @@ private[gatling] object SloCode {
         case SloStat.Mean              => call("mean")
         case SloStat.StandardDeviation => call("stdDev")
         case SloStat.Percentile(value) => call("percentile", number(value))
-      }
-
-    private def vital(vital: WebVital): String =
-      vital match {
-        case WebVital.Lcp  => call("lcp")
-        case WebVital.Inp  => call("inp")
-        case WebVital.Cls  => call("cls")
-        case WebVital.Fcp  => call("fcp")
-        case WebVital.Ttfb => call("ttfb")
       }
 
     def measure(measure: SloMeasure): Either[String, String] =
@@ -178,7 +155,7 @@ private[gatling] object SloCode {
         case SloMeasure.MeanPerSecond                  => Right(call("throughput"))
         case SloMeasure.Duration(s)                    => Right(call("duration") + stat(s))
         case SloMeasure.ActiveTime(s)                  => Right(call("activeTime") + stat(s))
-        case SloMeasure.Vital(v, s)                    => Right(vital(v) + stat(s))
+        case other                                     => Left(s"no assertion maps to the measure $other")
       }
 
     def condition(condition: SloCondition): String =

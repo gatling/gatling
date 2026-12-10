@@ -40,14 +40,7 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
     Slo.group("Checkout").duration.mean.lt(3000) -> """Slo.group("Checkout").duration.mean.lt(3000)""",
     Slo.requests.responseTime.percentile(75).lt(2500).inEveryMinute -> """Slo.requests.responseTime.percentile(75).lt(2500).inEveryMinute""",
     Slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90) ->
-      """Slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90)""",
-    Slo.browserSteps.named("Pay").inGroup("Checkout", "Payment").duration.mean.lt(3000) ->
-      """Slo.browserSteps.named("Pay").inGroup("Checkout", "Payment").duration.mean.lt(3000)""",
-    Slo.browserWebVitals.lcp.percentile(75).lt(2500).inPercentOfMinutes(90) ->
-      """Slo.browserWebVitals.lcp.percentile(75).lt(2500).inPercentOfMinutes(90)""",
-    Slo.browserWebVitals.named("Open cart").cls.max.lt(0.1) -> """Slo.browserWebVitals.named("Open cart").cls.max.lt(0.1)""",
-    Slo.browserApiCalls.named("Pay").endpoint("POST /api/cart").responseTime.min.gt(1) ->
-      """Slo.browserApiCalls.named("Pay").endpoint("POST /api/cart").responseTime.min.gt(1)"""
+      """Slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90)"""
   )
 
   "SloCode" should "not write an SLO that only warns, which the DSL cannot build" in {
@@ -70,10 +63,6 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
       Right("""Slo.requests().responseTime().max().is(2500).inEveryMinute()""")
     SloCode.render(Slo.requests.errorRatio.lt(1).inPercentOfMinutes(99.5).definition, Syntax.Java) shouldBe
       Right("""Slo.requests().errorRatio().lt(1).inPercentOfMinutes(99.5)""")
-    SloCode.render(Slo.browserWebVitals.inp.max.is(200).inEveryMinute.definition, Syntax.Java) shouldBe
-      Right("""Slo.browserWebVitals().inp().max().is(200).inEveryMinute()""")
-    SloCode.render(Slo.browserApiCalls.endpoint("GET /api/cart").inGroup("Checkout").errorCount.lt(1).definition, Syntax.Java) shouldBe
-      Right("""Slo.browserApiCalls().endpoint("GET /api/cart").inGroup("Checkout").errorCount().lt(1)""")
   }
 
   it should "write the Kotlin code that builds an SLO, with Double literals and no keyword" in {
@@ -104,14 +93,7 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
     ]
     SloCode.render(Slo.requests.errorRatio.lt(1).definition.copy(period = model.SloPeriod.EverySecond), Syntax.Scala) shouldBe
       Left("the DSL has no SLO on each second")
-    SloCode.render(
-      model.Slo.wholeRun(
-        model.SloScope.BrowserWebVitals(model.BrowserFilter.All.copy(page = Some("/cart"))),
-        model.SloMeasure.Vital(model.WebVital.Lcp, model.SloStat.Percentile(75)),
-        model.SloCondition.Lt(2500)
-      ),
-      Syntax.Scala
-    ) shouldBe Left("the DSL has no page filter on the browser scopes")
+    SloCode.render(Slo.browserWebVitals.lcp.percentile(75).lt(2500).definition, Syntax.Scala) shouldBe a[Left[_, _]]
   }
 
   it should "replace assertions with the SLOs that give the same results, with the paths of the run" in {

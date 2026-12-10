@@ -60,17 +60,6 @@ private[gatling] object SloMessages {
       case SloPath.Group(groups)         => path(groups)
     }
 
-  private def filter(filter: BrowserFilter): String =
-    List(
-      filter.name.map(name => s"named $name"),
-      filter.page.map(page => s"on $page"),
-      filter.endpoint.map(endpoint => s"to $endpoint"),
-      filter.group.map(group => s"in group ${path(group)}")
-    ).flatten match {
-      case Nil   => ""
-      case parts => parts.mkString(" ", " ", "")
-    }
-
   private def scope(scope: SloScope): String =
     scope match {
       case SloScope.Requests              => "all requests"
@@ -79,9 +68,8 @@ private[gatling] object SloMessages {
       case SloScope.Group(groups)         => s"group ${path(groups)}"
       case SloScope.ForEachGroup          => "each group"
       case SloScope.RequestOrGroup(parts) => path(parts)
-      case SloScope.BrowserSteps(f)       => s"browser steps${filter(f)}"
-      case SloScope.BrowserWebVitals(f)   => s"browser Web Vitals${filter(f)}"
-      case SloScope.BrowserApiCalls(f)    => s"browser API calls${filter(f)}"
+      // Only the browser scopes are left: describe gives one line for them.
+      case other => other.toString
     }
 
   private def stat(stat: SloStat): String =
@@ -91,15 +79,6 @@ private[gatling] object SloMessages {
       case SloStat.Mean              => "mean"
       case SloStat.StandardDeviation => "standard deviation of"
       case SloStat.Percentile(value) => s"p${number(value)}"
-    }
-
-  private def vital(vital: WebVital): String =
-    vital match {
-      case WebVital.Lcp  => "LCP"
-      case WebVital.Inp  => "INP"
-      case WebVital.Cls  => "CLS"
-      case WebVital.Fcp  => "FCP"
-      case WebVital.Ttfb => "TTFB"
     }
 
   private def status(status: SloStatus): String =
@@ -114,22 +93,21 @@ private[gatling] object SloMessages {
       case SloMeasure.ResponseTime(s, st)    => s"${stat(s)} ${status(st)}response time"
       case SloMeasure.Duration(s)            => s"${stat(s)} duration"
       case SloMeasure.ActiveTime(s)          => s"${stat(s)} active time"
-      case SloMeasure.Vital(v, s)            => s"${stat(s)} ${vital(v)}"
       case SloMeasure.Count(st)              => s"${status(st)}count"
       case SloMeasure.Percent(SloStatus.Ko)  => "error ratio"
       case SloMeasure.Percent(SloStatus.Ok)  => "success ratio"
       case SloMeasure.Percent(SloStatus.All) => "percentage of all"
       case SloMeasure.MeanPerSecond          => "throughput"
+      // Only the Web Vitals are left, on the browser scopes: describe gives one line for them.
+      case other => other.toString
     }
 
   private def unit(measure: SloMeasure): String =
     measure match {
       case SloMeasure.ResponseTime(_, _) | SloMeasure.Duration(_) | SloMeasure.ActiveTime(_) => " ms"
-      case SloMeasure.Vital(WebVital.Cls, _)                                                 => ""
-      case SloMeasure.Vital(_, _)                                                            => " ms"
       case SloMeasure.Percent(_)                                                             => " %"
       case SloMeasure.MeanPerSecond                                                          => "/s"
-      case SloMeasure.Count(_)                                                               => ""
+      case _                                                                                 => ""
     }
 
   private def condition(condition: SloCondition, unit: String): String =
@@ -153,13 +131,24 @@ private[gatling] object SloMessages {
       case SloPeriod.EverySecond                               => s" in ${number(slo.requiredPercent)} % of the seconds"
     }
 
+  private def isBrowser(scope: SloScope): Boolean =
+    scope match {
+      case SloScope.BrowserSteps(_) | SloScope.BrowserWebVitals(_) | SloScope.BrowserApiCalls(_) => true
+      case _                                                                                     => false
+    }
+
   /** The SLO in a few words, for example `all requests: error ratio < 1 %`. */
   def describe(slo: Slo): String =
-    s"${scope(slo.scope)}: ${measure(slo.measure)} ${condition(slo.condition, unit(slo.measure))}${period(slo)}"
+    if (isBrowser(slo.scope)) {
+      "browser SLO"
+    } else {
+      s"${scope(slo.scope)}: ${measure(slo.measure)} ${condition(slo.condition, unit(slo.measure))}${period(slo)}"
+    }
 
   /** The actual value of a single scope, or the number of failing paths of a `forEach` scope. */
   def detail(result: SloResult): String =
     result match {
+      case SloResult.NotEvaluated(slo) if isBrowser(slo.scope)             => "browser SLOs are a Gatling Enterprise feature"
       case SloResult.NotEvaluated(_)                                       => "evaluated by Gatling Enterprise only"
       case SloResult.Unresolved(_, error)                                  => error
       case SloResult.Evaluated(slo, List(single)) if !isForEach(slo.scope) =>
