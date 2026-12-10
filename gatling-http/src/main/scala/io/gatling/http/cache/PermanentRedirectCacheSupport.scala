@@ -143,7 +143,11 @@ private[cache] trait PermanentRedirectCacheSupport {
   def applyPermanentRedirect(origTx: HttpTx): HttpTx = {
     val httpProtocol = origTx.request.requestConfig.httpProtocol
     // only the target is cached, not the redirect response, so the CORS check and the origin tainting of the hops of a CORS request couldn't apply
-    if (httpProtocol.requestPart.cache && httpPermanentRedirectCacheHandler.enabled && origTx.request.requestConfig.cors.isEmpty) {
+    if (
+      httpProtocol.requestPart.cache && httpPermanentRedirectCacheHandler.enabled && origTx.request.requestConfig.cors.isEmpty &&
+      // most virtual users never hit a permanent redirect: don't build a cache key for every request
+      httpPermanentRedirectCacheHandler.cacheExists(origTx.session)
+    ) {
       permanentRedirect(origTx.session, origTx.request.clientRequest, httpProtocol.responsePart.maxRedirects) match {
         case Some(hops) =>
           val newRedirectCount = origTx.redirectCount + hops.size
