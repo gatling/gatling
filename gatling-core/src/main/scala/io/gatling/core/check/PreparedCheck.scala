@@ -42,7 +42,15 @@ trait PreparedCheck[R] extends Check[R] {
     if (preparedCache == null) {
       p(response)
     } else {
-      preparedCache.computeIfAbsent(p, _ => p(response)).asInstanceOf[Validation[Prepared]]
+      // not computeIfAbsent, that would allocate a capturing lambda for every check
+      val cached = preparedCache.get(p)
+      if (cached == null) {
+        val prepared = p(response)
+        preparedCache.put(p, prepared)
+        prepared
+      } else {
+        cached.asInstanceOf[Validation[Prepared]]
+      }
     }
   }
 }
