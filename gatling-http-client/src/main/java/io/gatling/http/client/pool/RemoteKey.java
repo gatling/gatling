@@ -22,21 +22,41 @@ import java.util.Objects;
 
 public final class RemoteKey {
 
+  // on the hot path of every request: don't build the target's base url, compare its components
   public static RemoteKey newKey(Uri uri, ProxyServer proxyServer) {
-    String targetHostBaseUrl = uri.getBaseUrl();
     if (proxyServer == null) {
-      return new RemoteKey(targetHostBaseUrl, null, 0);
+      return new RemoteKey(
+          uri.getScheme(), uri.getUserInfo(), uri.getHost(), uri.getExplicitPort(), null, 0);
     } else {
-      return new RemoteKey(targetHostBaseUrl, proxyServer.getHost(), proxyServer.getPort());
+      return new RemoteKey(
+          uri.getScheme(),
+          uri.getUserInfo(),
+          uri.getHost(),
+          uri.getExplicitPort(),
+          proxyServer.getHost(),
+          proxyServer.getPort());
     }
   }
 
-  private final String targetHostBaseUrl;
+  private final String targetScheme;
+  private final String targetUserInfo;
+  private final String targetHost;
+  // explicit, so that the scheme's default port and no port are the same remote
+  private final int targetPort;
   private final String proxyHost;
   private final int proxyPort;
 
-  private RemoteKey(String targetHostBaseUrl, String proxyHost, int proxyPort) {
-    this.targetHostBaseUrl = targetHostBaseUrl;
+  private RemoteKey(
+      String targetScheme,
+      String targetUserInfo,
+      String targetHost,
+      int targetPort,
+      String proxyHost,
+      int proxyPort) {
+    this.targetScheme = targetScheme;
+    this.targetUserInfo = targetUserInfo;
+    this.targetHost = targetHost;
+    this.targetPort = targetPort;
     this.proxyHost = proxyHost;
     this.proxyPort = proxyPort;
   }
@@ -48,14 +68,20 @@ public final class RemoteKey {
 
     RemoteKey that = (RemoteKey) o;
 
-    if (proxyPort != that.proxyPort) return false;
-    if (!targetHostBaseUrl.equals(that.targetHostBaseUrl)) return false;
-    return Objects.equals(proxyHost, that.proxyHost);
+    return targetPort == that.targetPort
+        && proxyPort == that.proxyPort
+        && targetHost.equals(that.targetHost)
+        && targetScheme.equals(that.targetScheme)
+        && Objects.equals(targetUserInfo, that.targetUserInfo)
+        && Objects.equals(proxyHost, that.proxyHost);
   }
 
   @Override
   public int hashCode() {
-    int result = targetHostBaseUrl.hashCode();
+    int result = targetHost.hashCode();
+    result = 31 * result + targetScheme.hashCode();
+    result = 31 * result + targetPort;
+    result = 31 * result + (targetUserInfo != null ? targetUserInfo.hashCode() : 0);
     result = 31 * result + (proxyHost != null ? proxyHost.hashCode() : 0);
     result = 31 * result + proxyPort;
     return result;
@@ -64,9 +90,17 @@ public final class RemoteKey {
   @Override
   public String toString() {
     return "RemoteKey{"
-        + "targetHostBaseUrl='"
-        + targetHostBaseUrl
+        + "targetScheme='"
+        + targetScheme
         + '\''
+        + ", targetUserInfo='"
+        + targetUserInfo
+        + '\''
+        + ", targetHost='"
+        + targetHost
+        + '\''
+        + ", targetPort="
+        + targetPort
         + ", proxyHost='"
         + proxyHost
         + '\''
