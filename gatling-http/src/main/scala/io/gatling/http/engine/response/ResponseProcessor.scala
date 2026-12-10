@@ -133,37 +133,42 @@ object ResponseProcessor extends StrictLogging {
         )
       )
     } else {
-      val digestAuthChallenges = DigestAuthSupport.extractChallenges(response.headers, tx.request.clientRequest.getUri)
+      def proceed: ProcessorResult = {
+        val (newSession, errorMessage) = sessionProcessor.updatedSession(tx.currentSession, response)
+        Proceed(newSession, errorMessage)
+      }
+
       tx.request.clientRequest.getRealm match {
-        case digestRealm: DigestRealm
-            if response.status == HttpResponseStatus.UNAUTHORIZED
-              && digestAuthChallenges.nonEmpty && //
-              (digestAuthChallenges.exists(_.stale) || !tx.request.clientRequest.getHeaders.contains(AUTHORIZATION)) =>
-          // otherwise we have non stale challenges while we've already tried to send an Authorization header,
-          // this means invalid credentials => let's fail
-          val newSession = sessionProcessor.updatedDigestChallengeSession(tx.session, response, digestAuthChallenges)
+        // only parse the challenges when they can be used
+        case digestRealm: DigestRealm if response.status == HttpResponseStatus.UNAUTHORIZED =>
+          val digestAuthChallenges = DigestAuthSupport.extractChallenges(response.headers, tx.request.clientRequest.getUri)
+          if (digestAuthChallenges.nonEmpty && (digestAuthChallenges.exists(_.stale) || !tx.request.clientRequest.getHeaders.contains(AUTHORIZATION))) {
+            val newSession = sessionProcessor.updatedDigestChallengeSession(tx.session, response, digestAuthChallenges)
 
-          val challengeRequest =
-            FollowUpProcessor.digestChallengeRequest(
-              tx.request.requestName,
-              tx.request.clientRequest,
-              newSession,
-              tx.request.requestConfig.httpProtocol,
-              digestRealm,
-              defaultCharset,
-              tx.request.requestConfig.cors
+            val challengeRequest =
+              FollowUpProcessor.digestChallengeRequest(
+                tx.request.requestName,
+                tx.request.clientRequest,
+                newSession,
+                tx.request.requestConfig.httpProtocol,
+                digestRealm,
+                defaultCharset,
+                tx.request.requestConfig.cors
+              )
+            FollowUp(
+              tx.copy(
+                session = newSession,
+                request = tx.request.copy(clientRequest = followUpRequest(tx, challengeRequest)),
+                cacheValidators = false
+              )
             )
-          FollowUp(
-            tx.copy(
-              session = newSession,
-              request = tx.request.copy(clientRequest = followUpRequest(tx, challengeRequest)),
-              cacheValidators = false
-            )
-          )
+          } else {
+            // otherwise we have non stale challenges while we've already tried to send an Authorization header,
+            // this means invalid credentials => let's fail
+            proceed
+          }
 
-        case _ =>
-          val (newSession, errorMessage) = sessionProcessor.updatedSession(tx.currentSession, response)
-          Proceed(newSession, errorMessage)
+        case _ => proceed
       }
     }
 
