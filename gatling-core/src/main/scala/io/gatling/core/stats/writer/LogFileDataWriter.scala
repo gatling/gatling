@@ -84,17 +84,28 @@ private[writer] final class BufferedFileChannelWriter(channel: FileChannel, bb: 
 
   def writeString(string: String): Unit =
     if (string.isEmpty) {
-      bb.putInt(0)
+      writeInt(0)
     } else {
       val value = StringInternals.value(string)
       val valueLength = value.length
       val coder = StringInternals.coder(string)
-      ensureCapacity(jl.Byte.BYTES + jl.Integer.BYTES + valueLength)
-      bb.putInt(value.length)
-      val originalPosition = bb.position
-      System.arraycopy(value, 0, bb.array, originalPosition, valueLength)
-      bb.position(originalPosition + valueLength)
-      bb.put(coder)
+      if (jl.Byte.BYTES + jl.Integer.BYTES + valueLength > bb.capacity) {
+        // doesn't fit in the buffer, even once flushed: write the bytes straight to the channel
+        writeInt(valueLength)
+        flush()
+        val src = ByteBuffer.wrap(value)
+        while (src.hasRemaining) {
+          channel.write(src)
+        }
+        writeByte(coder)
+      } else {
+        ensureCapacity(jl.Byte.BYTES + jl.Integer.BYTES + valueLength)
+        bb.putInt(valueLength)
+        val originalPosition = bb.position
+        System.arraycopy(value, 0, bb.array, originalPosition, valueLength)
+        bb.position(originalPosition + valueLength)
+        bb.put(coder)
+      }
     }
 
   def writeInt(l: Int): Unit = {
