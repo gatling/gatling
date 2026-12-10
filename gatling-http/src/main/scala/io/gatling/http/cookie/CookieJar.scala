@@ -17,7 +17,6 @@
 package io.gatling.http.cookie
 
 import java.util.Locale
-import java.util.regex.Pattern
 
 import io.gatling.http.client.uri.Uri
 
@@ -80,7 +79,33 @@ private[cookie] object CookieJar {
 
   def apply(uri: Uri, cookies: List[Cookie], nowMillis: Long): CookieJar = Empty.add(uri, cookies, nowMillis)
 
-  private val Ipv4LoopbackRegex = Pattern.compile("""127\.\d{1,3}\.\d{1,3}\.\d{1,3}""")
+  // 127.d{1,3}.d{1,3}.d{1,3}, without a regex as it's evaluated for every request sent to such a host
+  private def isIpv4Loopback(host: String): Boolean =
+    host.startsWith("127.") && {
+      val length = host.length
+      // the group being read, the first one being 127
+      var group = 2
+      var digits = 0
+      var valid = true
+      var i = 4
+      while (valid && i < length) {
+        val c = host.charAt(i)
+        if (c >= '0' && c <= '9') {
+          digits += 1
+          valid = digits <= 3
+        } else if (c == '.') {
+          // closing a group, that can't be empty
+          valid = digits > 0 && group < 4
+          group += 1
+          digits = 0
+        } else {
+          valid = false
+        }
+        i += 1
+      }
+      valid && group == 4 && digits > 0
+    }
+
   private def isLocalhost(host: String): Boolean =
     host != null &&
       (
@@ -89,7 +114,7 @@ private[cookie] object CookieJar {
           // The host matches a CIDR notation of ::1/128
           host == "[::1]" || host == "[0000:0000:0000:0000:0000:0000:0000:0001]" ||
           // The host matches a CIDR notation of 127.0.0.0/8
-          (host.startsWith("127.") && Ipv4LoopbackRegex.matcher(host).matches)
+          isIpv4Loopback(host)
       )
 
   private def isSecureContext(uri: Uri): Boolean =

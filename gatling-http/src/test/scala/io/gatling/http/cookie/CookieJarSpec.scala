@@ -510,4 +510,20 @@ class CookieJarSpec extends AnyFlatSpecLike with Matchers {
     cookieStore.get(uri).map(_.name) shouldBe cookieStore.get(uri).map(_.name)
     cookieStore.get(uri).map(_.name).sorted shouldBe List("ALPHA", "BETA", "GAMMA")
   }
+
+  it should "consider the whole 127.0.0.0/8 range, and only it, as a secure context" in {
+    def secureCookieIsStored(host: String): Boolean = {
+      val uri = Uri.create(s"http://$host/")
+      CookieJar(uri, List(decode("cookie1=VALUE1; Path=/; Secure")), System.currentTimeMillis()).get(uri).nonEmpty
+    }
+
+    for (host <- Seq("127.0.0.1", "127.1.2.3", "127.255.255.255", "127.0.0.001")) {
+      withClue(host)(secureCookieIsStored(host) shouldBe true)
+    }
+    for (
+      host <- Seq("127.0.0", "127.0.0.", "127.0.0.1.", "127.0.0.1.2", "127..0.1", "127.0.0.1234", "127.0.0.a", "127.0.0.1.foo.com", "128.0.0.1", "1127.0.0.1")
+    ) {
+      withClue(host)(secureCookieIsStored(host) shouldBe false)
+    }
+  }
 }
