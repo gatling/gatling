@@ -26,8 +26,9 @@ import io.gatling.core.session.{ Expression, Session }
 object Check {
   type PreparedCache = ju.Map[Any, Any]
 
+  // sized so that it doesn't get resized for the handful of Preparers the checks of a response typically use
   def newPreparedCache: PreparedCache =
-    new ju.HashMap(2)
+    new ju.HashMap(4)
 
   def applyChecks[R](response: R, session: Session, checks: List[Check[R]]): (Session, Option[Failure]) = {
     val preparedCache: PreparedCache =
