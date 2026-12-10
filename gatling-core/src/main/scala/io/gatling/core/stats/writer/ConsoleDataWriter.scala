@@ -122,7 +122,8 @@ private[gatling] final class ConsoleDataWriter(
     import data._
     import response._
 
-    val requestPath = (groupHierarchy :+ response.name).mkString(" / ")
+    // most requests aren't in a group: don't build a new String for every response
+    val requestPath = if (groupHierarchy.isEmpty) response.name else (groupHierarchy :+ response.name).mkString(" / ")
     val requestCounters = requestsCounters.getOrElseUpdate(requestPath, RequestCounters.empty)
 
     status match {
