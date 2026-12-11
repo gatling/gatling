@@ -17,6 +17,7 @@
 package io.gatling.core.slo
 
 import io.gatling.commons.stats.assertion._
+import io.gatling.core.Predef.slo
 import io.gatling.core.slo.SloCode.Syntax
 import io.gatling.shared.model.{ slo => model }
 import io.gatling.shared.model.slo.SloPath
@@ -28,54 +29,54 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
 
   // Each expected code is the code of the SLO next to it.
   private val scalaCases: List[(Slo, String)] = List(
-    Slo.requests.errorRatio.lt(1) -> """Slo.requests.errorRatio.lt(1)""",
-    Slo.forEachRequest.responseTime.percentile(99.9).lte(500) -> """Slo.forEachRequest.responseTime.percentile(99.9).lte(500)""",
-    Slo.request("Checkout", "Login").count.gt(10) -> """Slo.request("Checkout", "Login").count.gt(10)""",
-    Slo.request("Home").successCount.gte(10) -> """Slo.request("Home").successCount.gte(10)""",
-    Slo.group("Checkout").activeTime.max.is(2500) -> """Slo.group("Checkout").activeTime.max.is(2500)""",
-    Slo.forEachGroup.successRatio.between(90, 100) -> """Slo.forEachGroup.successRatio.between(90, 100)""",
-    Slo.group("Checkout").duration.stdDev.between(1, 5, inclusive = false) -> """Slo.group("Checkout").duration.stdDev.between(1, 5, inclusive = false)""",
-    Slo.requests.errorCount.in(0, 1) -> """Slo.requests.errorCount.in(0, 1)""",
-    Slo.requests.throughput.gt(0.5) -> """Slo.requests.throughput.gt(0.5)""",
-    Slo.group("Checkout").duration.mean.lt(3000) -> """Slo.group("Checkout").duration.mean.lt(3000)""",
-    Slo.requests.responseTime.percentile(75).lt(2500).inEveryMinute -> """Slo.requests.responseTime.percentile(75).lt(2500).inEveryMinute""",
-    Slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90) ->
-      """Slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90)"""
+    slo.requests.errorRatio.lt(1) -> """slo.requests.errorRatio.lt(1)""",
+    slo.forEachRequest.responseTime.percentile(99.9).lte(500) -> """slo.forEachRequest.responseTime.percentile(99.9).lte(500)""",
+    slo.request("Checkout", "Login").count.gt(10) -> """slo.request("Checkout", "Login").count.gt(10)""",
+    slo.request("Home").successCount.gte(10) -> """slo.request("Home").successCount.gte(10)""",
+    slo.group("Checkout").activeTime.max.is(2500) -> """slo.group("Checkout").activeTime.max.is(2500)""",
+    slo.forEachGroup.successRatio.between(90, 100) -> """slo.forEachGroup.successRatio.between(90, 100)""",
+    slo.group("Checkout").duration.stdDev.between(1, 5, inclusive = false) -> """slo.group("Checkout").duration.stdDev.between(1, 5, inclusive = false)""",
+    slo.requests.errorCount.in(0, 1) -> """slo.requests.errorCount.in(0, 1)""",
+    slo.requests.throughput.gt(0.5) -> """slo.requests.throughput.gt(0.5)""",
+    slo.group("Checkout").duration.mean.lt(3000) -> """slo.group("Checkout").duration.mean.lt(3000)""",
+    slo.requests.responseTime.percentile(75).lt(2500).inEveryMinute -> """slo.requests.responseTime.percentile(75).lt(2500).inEveryMinute""",
+    slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90) ->
+      """slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90)"""
   )
 
   "SloCode" should "not write an SLO that only warns, which the DSL cannot build" in {
-    SloCode.render(Slo.requests.throughput.gt(0.5).definition.copy(severity = model.SloSeverity.Warn), Syntax.Scala) shouldBe
+    SloCode.render(slo.requests.throughput.gt(0.5).definition.copy(severity = model.SloSeverity.Warn), Syntax.Scala) shouldBe
       Left("the DSL has no SLO that only warns")
   }
 
   it should "write the Scala code that builds an SLO" in {
-    scalaCases.foreach { case (slo, code) =>
-      SloCode.render(slo.definition, Syntax.Scala) shouldBe Right(code)
+    scalaCases.foreach { case (s, code) =>
+      SloCode.render(s.definition, Syntax.Scala) shouldBe Right(code)
     }
   }
 
   it should "write the Java code that builds an SLO" in {
-    SloCode.render(Slo.request("Checkout", "Login").responseTime.percentile(95).lt(500).definition, Syntax.Java) shouldBe
-      Right("""Slo.request("Checkout", "Login").responseTime().percentile(95).lt(500)""")
-    SloCode.render(Slo.group("Checkout").errorRatio.between(1, 5, inclusive = false).definition, Syntax.Java) shouldBe
-      Right("""Slo.group("Checkout").errorRatio().between(1, 5, false)""")
-    SloCode.render(Slo.requests.responseTime.max.is(2500).inEveryMinute.definition, Syntax.Java) shouldBe
-      Right("""Slo.requests().responseTime().max().is(2500).inEveryMinute()""")
-    SloCode.render(Slo.requests.errorRatio.lt(1).inPercentOfMinutes(99.5).definition, Syntax.Java) shouldBe
-      Right("""Slo.requests().errorRatio().lt(1).inPercentOfMinutes(99.5)""")
+    SloCode.render(slo.request("Checkout", "Login").responseTime.percentile(95).lt(500).definition, Syntax.Java) shouldBe
+      Right("""slo.request("Checkout", "Login").responseTime().percentile(95).lt(500)""")
+    SloCode.render(slo.group("Checkout").errorRatio.between(1, 5, inclusive = false).definition, Syntax.Java) shouldBe
+      Right("""slo.group("Checkout").errorRatio().between(1, 5, false)""")
+    SloCode.render(slo.requests.responseTime.max.is(2500).inEveryMinute.definition, Syntax.Java) shouldBe
+      Right("""slo.requests().responseTime().max().is(2500).inEveryMinute()""")
+    SloCode.render(slo.requests.errorRatio.lt(1).inPercentOfMinutes(99.5).definition, Syntax.Java) shouldBe
+      Right("""slo.requests().errorRatio().lt(1).inPercentOfMinutes(99.5)""")
   }
 
   it should "write the Kotlin code that builds an SLO, with Double literals and no keyword" in {
-    SloCode.render(Slo.requests.errorCount.is(0).definition, Syntax.Kotlin) shouldBe Right("""Slo.requests().errorCount().shouldBe(0.0)""")
-    SloCode.render(Slo.request("$price").count.in(1, 2.5).definition, Syntax.Kotlin) shouldBe
-      Right("""Slo.request("\$price").count().within(1.0, 2.5)""")
-    SloCode.render(Slo.requests.errorCount.is(0).inPercentOfMinutes(95).definition, Syntax.Kotlin) shouldBe
-      Right("""Slo.requests().errorCount().shouldBe(0.0).inPercentOfMinutes(95.0)""")
+    SloCode.render(slo.requests.errorCount.is(0).definition, Syntax.Kotlin) shouldBe Right("""slo.requests().errorCount().shouldBe(0.0)""")
+    SloCode.render(slo.request("$price").count.in(1, 2.5).definition, Syntax.Kotlin) shouldBe
+      Right("""slo.request("\$price").count().within(1.0, 2.5)""")
+    SloCode.render(slo.requests.errorCount.is(0).inPercentOfMinutes(95).definition, Syntax.Kotlin) shouldBe
+      Right("""slo.requests().errorCount().shouldBe(0.0).inPercentOfMinutes(95.0)""")
   }
 
   it should "escape the strings" in {
-    SloCode.render(Slo.request("say \"hi\" \\o/").count.gt(0).definition, Syntax.Scala) shouldBe
-      Right("""Slo.request("say \"hi\" \\o/").count.gt(0)""")
+    SloCode.render(slo.request("say \"hi\" \\o/").count.gt(0).definition, Syntax.Scala) shouldBe
+      Right("""slo.request("say \"hi\" \\o/").count.gt(0)""")
   }
 
   it should "not write the SLOs that the DSL can't build" in {
@@ -91,9 +92,9 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
     ) shouldBe a[
       Left[_, _]
     ]
-    SloCode.render(Slo.requests.errorRatio.lt(1).definition.copy(period = model.SloPeriod.EverySecond), Syntax.Scala) shouldBe
+    SloCode.render(slo.requests.errorRatio.lt(1).definition.copy(period = model.SloPeriod.EverySecond), Syntax.Scala) shouldBe
       Left("the DSL has no SLO on each second")
-    SloCode.render(Slo.browserWebVitals.lcp.percentile(75).lt(2500).definition, Syntax.Scala) shouldBe a[Left[_, _]]
+    SloCode.render(slo.browserWebVitals.lcp.percentile(75).lt(2500).definition, Syntax.Scala) shouldBe a[Left[_, _]]
   }
 
   it should "replace assertions with the SLOs that give the same results, with the paths of the run" in {
@@ -115,11 +116,11 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
     SloCode.assertionsReplacement(assertions, Syntax.Scala, resolve) shouldBe
       List(
         "slos(",
-        "  Slo.requests.errorRatio.lt(1),",
-        "  Slo.forEachRequest.responseTime.percentile(95).lt(800),",
-        """  Slo.request("Checkout", "Login").responseTime.max.lt(500),""",
-        """  Slo.group("Checkout").activeTime.max.lt(3000)""",
-        """  // "Missing" is not in this run, use Slo.request("Missing").count.gt(0) for a request, or Slo.group("Missing").count.gt(0) for a group""",
+        "  slo.requests.errorRatio.lt(1),",
+        "  slo.forEachRequest.responseTime.percentile(95).lt(800),",
+        """  slo.request("Checkout", "Login").responseTime.max.lt(500),""",
+        """  slo.group("Checkout").activeTime.max.lt(3000)""",
+        """  // "Missing" is not in this run, use slo.request("Missing").count.gt(0) for a request, or slo.group("Missing").count.gt(0) for a group""",
         "  // the percentage of all the requests is always 100, remove this assertion",
         ")"
       ).mkString(System.lineSeparator)

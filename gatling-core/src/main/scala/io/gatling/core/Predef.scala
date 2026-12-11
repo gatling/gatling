@@ -34,7 +34,9 @@ object Predef extends CoreDsl {
   type Simulation = io.gatling.core.scenario.Simulation
   type Assertion = io.gatling.commons.stats.assertion.Assertion
   type Slo = io.gatling.core.slo.Slo
-  val Slo: io.gatling.core.slo.Slo.type = io.gatling.core.slo.Slo
+
+  /** Bootstraps a service level objective, for example `slo.requests.errorRatio.lt(1)`. */
+  val slo: io.gatling.core.slo.Slo.Scopes.type = io.gatling.core.slo.Slo.Scopes
   type Node = _root_.jodd.lagarto.dom.Node
 
   /**

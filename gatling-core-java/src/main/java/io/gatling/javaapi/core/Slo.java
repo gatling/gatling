@@ -24,8 +24,8 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 
 /**
- * A service level objective, built from one of the scopes of this class, for example {@code
- * Slo.requests().errorRatio().lt(1)}.
+ * A service level objective, built from one of the scopes of {@link CoreDsl#slo}, for example
+ * {@code slo.requests().errorRatio().lt(1)}.
  *
  * <p>By default, an SLO applies to the whole run and fails the run when it is not met.
  *
@@ -78,84 +78,94 @@ public final class Slo {
     return toScalaSeq(Arrays.asList(pathParts));
   }
 
-  /**
-   * All the requests of the run, as one.
-   *
-   * @return the next step of the DSL
-   */
-  public static @NonNull RequestScope requests() {
-    return new RequestScope(io.gatling.core.slo.Slo$.MODULE$.requests());
-  }
+  /** The scopes an SLO starts from, as {@link CoreDsl#slo}. */
+  public static final class Scopes {
 
-  /**
-   * Each request of the run, one by one.
-   *
-   * @return the next step of the DSL
-   */
-  public static @NonNull RequestScope forEachRequest() {
-    return new RequestScope(io.gatling.core.slo.Slo$.MODULE$.forEachRequest());
-  }
+    static final Scopes INSTANCE = new Scopes();
 
-  /**
-   * One request, by its groups then its name, for example {@code Slo.request("Checkout", "Login")}.
-   *
-   * @param path the first part of the path
-   * @param pathParts the next parts of the path, the last one being the request name
-   * @return the next step of the DSL
-   */
-  public static @NonNull RequestScope request(@NonNull String path, @NonNull String... pathParts) {
-    return new RequestScope(io.gatling.core.slo.Slo$.MODULE$.request(path, tail(pathParts)));
-  }
+    private Scopes() {}
 
-  /**
-   * One group, by its path from the root group, for example {@code Slo.group("Checkout",
-   * "Payment")}.
-   *
-   * @param path the root group
-   * @param pathParts the nested groups
-   * @return the next step of the DSL
-   */
-  public static @NonNull GroupScope group(@NonNull String path, @NonNull String... pathParts) {
-    return new GroupScope(io.gatling.core.slo.Slo$.MODULE$.group(path, tail(pathParts)));
-  }
+    /**
+     * All the requests of the run, as one.
+     *
+     * @return the next step of the DSL
+     */
+    public @NonNull RequestScope requests() {
+      return new RequestScope(io.gatling.core.slo.Slo.Scopes$.MODULE$.requests());
+    }
 
-  /**
-   * Each group of the run, one by one.
-   *
-   * @return the next step of the DSL
-   */
-  public static @NonNull GroupScope forEachGroup() {
-    return new GroupScope(io.gatling.core.slo.Slo$.MODULE$.forEachGroup());
-  }
+    /**
+     * Each request of the run, one by one.
+     *
+     * @return the next step of the DSL
+     */
+    public @NonNull RequestScope forEachRequest() {
+      return new RequestScope(io.gatling.core.slo.Slo.Scopes$.MODULE$.forEachRequest());
+    }
 
-  /**
-   * The steps of the browser users, as one. Narrow it with {@code named} and {@code inGroup}.
-   * Gatling Enterprise only.
-   *
-   * @return the next step of the DSL
-   */
-  public static @NonNull BrowserStepScope browserSteps() {
-    return new BrowserStepScope(io.gatling.core.slo.Slo$.MODULE$.browserSteps());
-  }
+    /**
+     * One request, by its groups then its name, for example {@code slo.request("Checkout",
+     * "Login")}.
+     *
+     * @param path the first part of the path
+     * @param pathParts the next parts of the path, the last one being the request name
+     * @return the next step of the DSL
+     */
+    public @NonNull RequestScope request(@NonNull String path, @NonNull String... pathParts) {
+      return new RequestScope(
+          io.gatling.core.slo.Slo.Scopes$.MODULE$.request(path, tail(pathParts)));
+    }
 
-  /**
-   * The Web Vitals of the pages that the browser users load, as one. Narrow it with {@code named}
-   * and {@code inGroup}. Gatling Enterprise only.
-   *
-   * @return the next step of the DSL
-   */
-  public static @NonNull BrowserWebVitalScope browserWebVitals() {
-    return new BrowserWebVitalScope(io.gatling.core.slo.Slo$.MODULE$.browserWebVitals());
-  }
+    /**
+     * One group, by its path from the root group, for example {@code slo.group("Checkout",
+     * "Payment")}.
+     *
+     * @param path the root group
+     * @param pathParts the nested groups
+     * @return the next step of the DSL
+     */
+    public @NonNull GroupScope group(@NonNull String path, @NonNull String... pathParts) {
+      return new GroupScope(io.gatling.core.slo.Slo.Scopes$.MODULE$.group(path, tail(pathParts)));
+    }
 
-  /**
-   * The API calls of the pages that the browser users load, as one. Narrow it with {@code named},
-   * {@code endpoint} and {@code inGroup}. Gatling Enterprise only.
-   *
-   * @return the next step of the DSL
-   */
-  public static @NonNull BrowserApiCallScope browserApiCalls() {
-    return new BrowserApiCallScope(io.gatling.core.slo.Slo$.MODULE$.browserApiCalls());
+    /**
+     * Each group of the run, one by one.
+     *
+     * @return the next step of the DSL
+     */
+    public @NonNull GroupScope forEachGroup() {
+      return new GroupScope(io.gatling.core.slo.Slo.Scopes$.MODULE$.forEachGroup());
+    }
+
+    /**
+     * The steps of the browser users, as one. Narrow it with {@code named} and {@code inGroup}.
+     * Gatling Enterprise only.
+     *
+     * @return the next step of the DSL
+     */
+    public @NonNull BrowserStepScope browserSteps() {
+      return new BrowserStepScope(io.gatling.core.slo.Slo.Scopes$.MODULE$.browserSteps());
+    }
+
+    /**
+     * The Web Vitals of the pages that the browser users load, as one. Narrow it with {@code named}
+     * and {@code inGroup}. Gatling Enterprise only.
+     *
+     * @return the next step of the DSL
+     */
+    public @NonNull BrowserWebVitalScope browserWebVitals() {
+      return new BrowserWebVitalScope(io.gatling.core.slo.Slo.Scopes$.MODULE$.browserWebVitals());
+    }
+
+    /**
+     * The API calls of the pages that the browser users load, as one. Narrow it with {@code named},
+     * {@code endpoint} and {@code inGroup}. Gatling Enterprise only.
+     *
+     * @return the next step of the DSL
+     */
+    public @NonNull BrowserApiCallScope browserApiCalls() {
+      return new BrowserApiCallScope(io.gatling.core.slo.Slo.Scopes$.MODULE$.browserApiCalls());
+    }
   }
 
   /** The measures of request scopes. */

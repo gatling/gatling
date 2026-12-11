@@ -3733,14 +3733,19 @@ public final class CoreDsl {
     return new ThrottleStep(new io.gatling.core.controller.throttle.Jump(target));
   }
 
+  //////////  SloSupport
+
+  /** Bootstrap a service level objective, for example {@code slo.requests().errorRatio().lt(1)} */
+  public static final Slo.Scopes slo = Slo.Scopes.INSTANCE;
+
   //////////  AssertionSupport
 
   /**
    * Bootstrap a new global assertion that targets stats aggregated on all requests
    *
    * @return the next DSL step
-   * @deprecated since 3.17.0, use {@link Simulation.SetUp#slos(Slo...)} with {@link Slo#requests()}
-   *     instead
+   * @deprecated since 3.17.0, use {@link Simulation.SetUp#slos(Slo...)} with {@link
+   *     Slo.Scopes#requests()} instead
    */
   @Deprecated
   public static Assertion.@NonNull WithPath global() {
@@ -3752,7 +3757,7 @@ public final class CoreDsl {
    *
    * @return the next DSL step
    * @deprecated since 3.17.0, use {@link Simulation.SetUp#slos(Slo...)} with {@link
-   *     Slo#forEachRequest()} instead
+   *     Slo.Scopes#forEachRequest()} instead
    */
   @Deprecated
   public static Assertion.@NonNull WithPath forAll() {
@@ -3764,7 +3769,8 @@ public final class CoreDsl {
    *
    * @return the next DSL step
    * @deprecated since 3.17.0, use {@link Simulation.SetUp#slos(Slo...)} with {@link
-   *     Slo#request(String, String...)} or {@link Slo#group(String, String...)} instead
+   *     Slo.Scopes#request(String, String...)} or {@link Slo.Scopes#group(String, String...)}
+   *     instead
    */
   @Deprecated
   public static Assertion.@NonNull WithPath details(@NonNull String... parts) {

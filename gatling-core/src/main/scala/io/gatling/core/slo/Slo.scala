@@ -19,7 +19,7 @@ package io.gatling.core.slo
 import io.gatling.shared.model.{ slo => model }
 
 /**
- * A service level objective, built from one of the scopes of the [[Slo$ Slo]] object, for example `Slo.requests.errorRatio.lt(1)`.
+ * A service level objective, built from one of the scopes of [[io.gatling.core.Predef.slo slo]], for example `slo.requests.errorRatio.lt(1)`.
  *
  * By default, an SLO applies to the whole run and fails the run when it is not met.
  */
@@ -47,32 +47,36 @@ object Slo {
 
   private def path(head: String, tail: Seq[String]): List[String] = head :: tail.toList
 
-  /** All the requests of the run, as one. */
-  def requests: RequestScope = new RequestScope(model.SloScope.Requests)
+  /** The scopes an SLO starts from, as `slo` in the DSL. */
+  object Scopes {
 
-  /** Each request of the run, one by one. */
-  def forEachRequest: RequestScope = new RequestScope(model.SloScope.ForEachRequest)
+    /** All the requests of the run, as one. */
+    def requests: RequestScope = new RequestScope(model.SloScope.Requests)
 
-  /** One request, by its groups then its name: `Slo.request("Checkout", "Login")`. */
-  def request(path: String, pathParts: String*): RequestScope = {
-    val parts = Slo.path(path, pathParts)
-    new RequestScope(model.SloScope.Request(parts.init, parts.last))
+    /** Each request of the run, one by one. */
+    def forEachRequest: RequestScope = new RequestScope(model.SloScope.ForEachRequest)
+
+    /** One request, by its groups then its name: `slo.request("Checkout", "Login")`. */
+    def request(path: String, pathParts: String*): RequestScope = {
+      val parts = Slo.path(path, pathParts)
+      new RequestScope(model.SloScope.Request(parts.init, parts.last))
+    }
+
+    /** One group, by its path from the root group: `slo.group("Checkout", "Payment")`. */
+    def group(path: String, pathParts: String*): GroupScope = new GroupScope(model.SloScope.Group(Slo.path(path, pathParts)))
+
+    /** Each group of the run, one by one. */
+    def forEachGroup: GroupScope = new GroupScope(model.SloScope.ForEachGroup)
+
+    /** The steps of the browser users, as one. Narrow it with `named` and `inGroup`. Gatling Enterprise only. */
+    def browserSteps: BrowserStepScope = new BrowserStepScope(model.BrowserFilter.All)
+
+    /** The Web Vitals of the pages that the browser users load, as one. Narrow it with `named` and `inGroup`. Gatling Enterprise only. */
+    def browserWebVitals: BrowserWebVitalScope = new BrowserWebVitalScope(model.BrowserFilter.All)
+
+    /** The API calls of the pages that the browser users load, as one. Narrow it with `named`, `endpoint` and `inGroup`. Gatling Enterprise only. */
+    def browserApiCalls: BrowserApiCallScope = new BrowserApiCallScope(model.BrowserFilter.All)
   }
-
-  /** One group, by its path from the root group: `Slo.group("Checkout", "Payment")`. */
-  def group(path: String, pathParts: String*): GroupScope = new GroupScope(model.SloScope.Group(Slo.path(path, pathParts)))
-
-  /** Each group of the run, one by one. */
-  def forEachGroup: GroupScope = new GroupScope(model.SloScope.ForEachGroup)
-
-  /** The steps of the browser users, as one. Narrow it with `named` and `inGroup`. Gatling Enterprise only. */
-  def browserSteps: BrowserStepScope = new BrowserStepScope(model.BrowserFilter.All)
-
-  /** The Web Vitals of the pages that the browser users load, as one. Narrow it with `named` and `inGroup`. Gatling Enterprise only. */
-  def browserWebVitals: BrowserWebVitalScope = new BrowserWebVitalScope(model.BrowserFilter.All)
-
-  /** The API calls of the pages that the browser users load, as one. Narrow it with `named`, `endpoint` and `inGroup`. Gatling Enterprise only. */
-  def browserApiCalls: BrowserApiCallScope = new BrowserApiCallScope(model.BrowserFilter.All)
 
   final class RequestScope private[slo] (scope: model.SloScope) {
     def responseTime: StatStep = new StatStep(scope, model.SloMeasure.ResponseTime(_, model.SloStatus.All))

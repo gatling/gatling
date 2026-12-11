@@ -23,13 +23,13 @@ trait AssertionSupport {
   implicit def string2PathParts(string: String): AssertionPathParts =
     AssertionPathParts(List(string))
 
-  @deprecated("Use slos(...) with Slo instead, for example Slo.requests", "3.17.0")
+  @deprecated("Use slos(...) with slo instead, for example slo.requests", "3.17.0")
   def global(implicit configuration: GatlingConfiguration): AssertionWithPath = new AssertionWithPath(AssertionPath.Global, configuration)
 
-  @deprecated("Use slos(...) with Slo instead, for example Slo.forEachRequest", "3.17.0")
+  @deprecated("Use slos(...) with slo instead, for example slo.forEachRequest", "3.17.0")
   def forAll(implicit configuration: GatlingConfiguration): AssertionWithPath = new AssertionWithPath(AssertionPath.ForAll, configuration)
 
-  @deprecated("Use slos(...) with Slo instead, for example Slo.request or Slo.group", "3.17.0")
+  @deprecated("Use slos(...) with slo instead, for example slo.request or slo.group", "3.17.0")
   def details(pathParts: AssertionPathParts)(implicit configuration: GatlingConfiguration): AssertionWithPath =
     new AssertionWithPath(AssertionPath.Details(pathParts.parts), configuration)
 }

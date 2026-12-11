@@ -438,22 +438,22 @@ class CoreCompileTest extends Simulation {
       details("group" / "request").allRequests.count.is(5L)
     )
     .slos(
-      Slo.requests.errorRatio.lt(1),
-      Slo.forEachRequest.responseTime.percentile(95).lt(500),
-      Slo.request("group", "request").count.gte(10),
-      Slo.group("group").duration.percentile(95).lt(8000),
-      Slo.forEachGroup.activeTime.max.lte(2500),
-      Slo.requests.errorRatio.lt(5).inEveryMinute,
-      Slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90),
-      Slo.forEachRequest.responseTime.mean.between(1, 100),
-      Slo.requests.throughput.in(1, 2),
-      Slo.browserSteps.named("Add to cart").inGroup("Checkout").errorRatio.is(0),
-      Slo.browserSteps.duration.percentile(95).lt(3000).inEveryMinute,
-      Slo.browserWebVitals.named("Open cart").lcp.percentile(75).lt(2500),
-      Slo.browserWebVitals.cls.percentile(75).lt(0.1),
-      Slo.browserWebVitals.inp.percentile(75).lt(200).inPercentOfMinutes(90),
-      Slo.browserApiCalls.endpoint("POST /api/cart").inGroup("Checkout", "Payment").responseTime.mean.between(1, 100),
-      Slo.browserApiCalls.named("Pay").throughput.gt(1)
+      slo.requests.errorRatio.lt(1),
+      slo.forEachRequest.responseTime.percentile(95).lt(500),
+      slo.request("group", "request").count.gte(10),
+      slo.group("group").duration.percentile(95).lt(8000),
+      slo.forEachGroup.activeTime.max.lte(2500),
+      slo.requests.errorRatio.lt(5).inEveryMinute,
+      slo.requests.responseTime.percentile(75).lt(2500).inPercentOfMinutes(90),
+      slo.forEachRequest.responseTime.mean.between(1, 100),
+      slo.requests.throughput.in(1, 2),
+      slo.browserSteps.named("Add to cart").inGroup("Checkout").errorRatio.is(0),
+      slo.browserSteps.duration.percentile(95).lt(3000).inEveryMinute,
+      slo.browserWebVitals.named("Open cart").lcp.percentile(75).lt(2500),
+      slo.browserWebVitals.cls.percentile(75).lt(0.1),
+      slo.browserWebVitals.inp.percentile(75).lt(200).inPercentOfMinutes(90),
+      slo.browserApiCalls.endpoint("POST /api/cart").inGroup("Checkout", "Payment").responseTime.mean.between(1, 100),
+      slo.browserApiCalls.named("Pay").throughput.gt(1)
     )
     .maxDuration(1)
     .maxDuration(1.second)

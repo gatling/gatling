@@ -141,7 +141,7 @@ public abstract class Simulation {
     /**
      * Add service level objectives to the run. Each call adds to the SLOs of the previous calls.
      *
-     * @param slos the SLOs, built from {@link Slo}
+     * @param slos the SLOs, built from {@link CoreDsl#slo}
      * @return the same mutated setup instance
      */
     public @NonNull SetUp slos(@NonNull Slo... slos) {
@@ -151,7 +151,7 @@ public abstract class Simulation {
     /**
      * Add service level objectives to the run. Each call adds to the SLOs of the previous calls.
      *
-     * @param slos the SLOs, built from {@link Slo}
+     * @param slos the SLOs, built from {@link CoreDsl#slo}
      * @return the same mutated setup instance
      */
     public @NonNull SetUp slos(@NonNull List<Slo> slos) {
