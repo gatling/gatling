@@ -44,6 +44,17 @@ private[http] object SslContextsFactory {
     ApplicationProtocolNames.HTTP_2,
     ApplicationProtocolNames.HTTP_1_1
   )
+
+  // Netty's supported OpenSSL cipher suites list every TLS 1.2 suite twice, under its TLS_ and SSL_ Java names,
+  // which both map to the same OpenSSL cipher: passing them all makes every SslContext, so every virtual user,
+  // convert and parse a cipher string twice as long as needed. Dropping the SSL_ aliases keeps the order.
+  private[util] lazy val OpenSslSupportedCipherSuites: ju.List[String] = {
+    val supported = OpenSsl.availableJavaCipherSuites
+    supported.asScala.iterator
+      .filterNot(cipher => cipher.startsWith("SSL_") && supported.contains("TLS_" + cipher.substring("SSL_".length)))
+      .toList
+      .asJava
+  }
 }
 
 private[gatling] final class SslContextsFactory(sslConfig: SslConfiguration, enableHostnameVerification: Boolean) extends StrictLogging {
@@ -111,6 +122,8 @@ private[gatling] final class SslContextsFactory(sslConfig: SslConfiguration, ena
 
     if (sslConfig.enabledCipherSuites.nonEmpty) {
       sslContextBuilder.ciphers(enabledCipherSuites)
+    } else if (sslConfig.useOpenSsl) {
+      sslContextBuilder.ciphers(OpenSslSupportedCipherSuites)
     } else {
       sslContextBuilder.ciphers(null, IdentityCipherSuiteFilter.INSTANCE_DEFAULTING_TO_SUPPORTED_CIPHERS)
     }
