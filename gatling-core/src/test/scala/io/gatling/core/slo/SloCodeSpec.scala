@@ -92,8 +92,6 @@ class SloCodeSpec extends AnyFlatSpecLike with Matchers {
     ) shouldBe a[
       Left[_, _]
     ]
-    SloCode.render(slo.requests.errorRatio.lt(1).definition.copy(period = model.SloPeriod.EverySecond), Syntax.Scala) shouldBe
-      Left("the DSL has no SLO on each second")
     SloCode.render(slo.browserWebVitals.lcp.percentile(75).lt(2500).definition, Syntax.Scala) shouldBe a[Left[_, _]]
   }
 

@@ -188,8 +188,6 @@ private[gatling] object SloCode {
         case SloPeriod.WholeRun                                  => Right("")
         case SloPeriod.EveryMinute if slo.requiredPercent == 100 => Right(call("inEveryMinute"))
         case SloPeriod.EveryMinute                               => Right(call("inPercentOfMinutes", number(slo.requiredPercent)))
-        // Only Gatling Enterprise checks an SLO on each second, for the UI SLOs of a test with the previous SLO behavior.
-        case SloPeriod.EverySecond => Left("the DSL has no SLO on each second")
       }
 
     // An SLO written in code fails the run when it is not met. Only Gatling Enterprise sets the severity warn, on the SLOs of a test.

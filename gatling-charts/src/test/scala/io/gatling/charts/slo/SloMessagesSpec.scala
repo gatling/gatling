@@ -70,8 +70,8 @@ class SloMessagesSpec extends AnyFlatSpecLike with Matchers {
 
   it should "describe the period of an SLO" in {
     SloMessages.describe(ErrorRatio.copy(period = SloPeriod.EveryMinute)) shouldBe "all requests: error ratio < 1 % in every minute"
-    SloMessages.describe(ErrorRatio.copy(period = SloPeriod.EverySecond, requiredPercent = 99.5)) shouldBe
-      "all requests: error ratio < 1 % in 99.50 % of the seconds"
+    SloMessages.describe(ErrorRatio.copy(period = SloPeriod.EveryMinute, requiredPercent = 99.5)) shouldBe
+      "all requests: error ratio < 1 % in 99.50 % of the minutes"
   }
 
   it should "only warn for a breached SLO with the warn severity" in {

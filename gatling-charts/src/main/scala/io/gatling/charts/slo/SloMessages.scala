@@ -127,8 +127,6 @@ private[gatling] object SloMessages {
       case SloPeriod.WholeRun                                  => ""
       case SloPeriod.EveryMinute if slo.requiredPercent == 100 => " in every minute"
       case SloPeriod.EveryMinute                               => s" in ${number(slo.requiredPercent)} % of the minutes"
-      case SloPeriod.EverySecond if slo.requiredPercent == 100 => " in every second"
-      case SloPeriod.EverySecond                               => s" in ${number(slo.requiredPercent)} % of the seconds"
     }
 
   private def isBrowser(scope: SloScope): Boolean =
