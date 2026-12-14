@@ -37,7 +37,7 @@ object Dependencies {
   private val jspecify                       = "org.jspecify"                  % "jspecify"                    % "1.0.1"
   private val lagarto                        = "io.gatling"                    % "jodd-lagarto"                % "6.1.0"
   private val logback                        = "ch.qos.logback"                % "logback-classic"             % "1.6.8"
-  private val pebble                         = "io.pebbletemplates"            % "pebble"                      % "4.2.0"
+  private val pebble                         = "io.pebbletemplates"            % "pebble"                      % "4.2.1"
   private val redisClient                    = "net.debasishg"                %% "redisclient"                 % "3.42"
   private val saxon                          = "net.sf.saxon"                  % "Saxon-HE"                    % "12.10"
   private val scalaLogging                   = "com.typesafe.scala-logging"   %% "scala-logging"               % "3.9.6"
