@@ -83,6 +83,11 @@ class SloMessagesSpec extends AnyFlatSpecLike with Matchers {
   }
 
   it should "fail the run on a scope that the run doesn't have" in {
-    SloMessages.failsRun(SloResult.Unresolved(ErrorRatio, "not found")) shouldBe true
+    val result = SloResult.Unresolved(
+      ErrorRatio.copy(scope = SloScope.Request(Nil, "does-not-exist")),
+      "Could not find stats matching scope Request(List(),does-not-exist)"
+    )
+    SloMessages.failsRun(result) shouldBe true
+    SloMessages.consoleLines(result) shouldBe List("[KO] request does-not-exist: error ratio < 1 % (not found in the run)")
   }
 }

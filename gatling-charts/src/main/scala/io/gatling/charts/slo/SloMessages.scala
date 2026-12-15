@@ -148,7 +148,7 @@ private[gatling] object SloMessages {
     result match {
       case SloResult.NotEvaluated(slo) if isBrowser(slo.scope)             => "browser SLOs are a Gatling Enterprise feature"
       case SloResult.NotEvaluated(_)                                       => "evaluated by Gatling Enterprise only"
-      case SloResult.Unresolved(_, error)                                  => error
+      case SloResult.Unresolved(_, _)                                      => "not found in the run"
       case SloResult.Evaluated(slo, List(single)) if !isForEach(slo.scope) =>
         s"actual ${number(single.actualValue)}${unit(slo.measure)}"
       case SloResult.Evaluated(_, paths) =>
